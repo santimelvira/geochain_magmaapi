@@ -1,0 +1,37 @@
+{
+  "name": "geochain_magmaapi",
+  "version": "1.0.0",
+  "description": "**Geological Hazard & Community Infrastructure Impact Intelligence**",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/santimelvira/geochain_magmaapi.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/santimelvira/geochain_magmaapi/issues"
+  },
+  "homepage": "https://github.com/santimelvira/geochain_magmaapi#readme",
+  "dependencies": {
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "typescript": "^7.0.2"
+  }
+}
