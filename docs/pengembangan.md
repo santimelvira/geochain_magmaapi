@@ -2,56 +2,44 @@
 
 Dokumen ini merangkum struktur scaffold, alur kerja tim, panduan setup, dan ide pengembangan lanjutan GEOCHAIN. Repository saat ini belum memiliki aplikasi yang dapat dijalankan.
 
-## Struktur Repository
+## Struktur Repository (2 Folder Utama: `frontend/` & `backend/`)
 
-Direktori berikut tersedia dalam scaffold. Subdirektorinya masih kosong; keterangan menjelaskan kegunaan yang direncanakan, bukan implementasi yang sudah ada.
+Repository dipisahkan menjadi dua folder utama agar pengembangan paralel oleh tim (Melpi, Adnan, Yuli) tidak saling bertabrakan:
 
 ```text
 geochain_magmaapi/
 ├── README.md
-├── docs/                           # Dokumentasi proyek
-├── public/                         # Aset statis yang direncanakan
-├── src/
-│   ├── app/                        # Rute dan layout Next.js yang direncanakan
-│   │   ├── api/
-│   │   │   ├── magma/              # Handler MAGMA yang direncanakan
-│   │   │   ├── osm/                # Handler OSM/Overpass yang direncanakan
-│   │   │   ├── reports/            # Handler laporan jalan yang direncanakan
-│   │   │   ├── routing/            # Handler routing yang direncanakan
-│   │   │   └── verification/       # Handler verifikasi yang direncanakan
-│   │   ├── dashboard/              # Halaman dashboard yang direncanakan
-│   │   ├── georoute/               # Halaman perencanaan rute yang direncanakan
-│   │   ├── geotrust/
-│   │   │   └── report/             # Halaman pengiriman laporan yang direncanakan
-│   │   ├── hazards/                # Halaman daftar/detail bahaya yang direncanakan
-│   │   ├── map/                    # Halaman peta yang direncanakan
-│   │   ├── settings/               # Halaman pengaturan yang direncanakan
-│   │   └── verification/           # Halaman peninjauan yang direncanakan
-│   ├── components/
-│   │   ├── dashboard/              # Komponen dashboard yang direncanakan
-│   │   ├── georoute/               # Komponen rute yang direncanakan
-│   │   ├── geotrust/               # Komponen laporan yang direncanakan
-│   │   ├── hazards/                # Komponen informasi bahaya yang direncanakan
-│   │   ├── layout/                 # Layout dan navigasi bersama yang direncanakan
-│   │   ├── map/                    # Komponen peta yang direncanakan
-│   │   └── ui/                     # Komponen antarmuka umum yang direncanakan
-│   ├── config/                     # Konfigurasi aplikasi yang direncanakan
-│   ├── constants/                  # Konstanta bersama yang direncanakan
-│   ├── hooks/                      # React hooks yang direncanakan
-│   ├── lib/
-│   │   ├── database/               # Client/helper database yang direncanakan
-│   │   ├── geo/                    # Utilitas geospasial yang direncanakan
-│   │   ├── utils/                  # Utilitas umum yang direncanakan
-│   │   └── validation/             # Schema dan validasi yang direncanakan
-│   ├── services/                   # Layanan API eksternal/bisnis yang direncanakan
-│   └── types/                      # Tipe TypeScript bersama yang direncanakan
-└── tests/
-    ├── e2e/                        # Pengujian end-to-end yang direncanakan
-    ├── integration/                # Pengujian integrasi yang direncanakan
-    └── unit/                       # Pengujian unit yang direncanakan
+├── .gitignore
+├── docs/                           # Dokumentasi arsitektur, kontrak API, & linimasa
+├── backend/                        # Server Backend API, Proxy MAGMA, & Mesin Spasial (Port 4000)
+│   ├── .env.example                # Contoh konfigurasi backend (kredensial MAGMA hanya di backend/.env)
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── src/
+│       ├── index.ts                # Entry point Express API Server
+│       ├── config/env.ts           # Validasi environment variabel server
+│       ├── constants/              # Atribusi resmi MAGMA & preset area studi
+│       ├── lib/
+│       │   ├── auth/session.ts     # Sesi HTTP-only cookie & RBAC petugas/verifikator
+│       │   ├── cache/fileCache.ts  # Persistent token & response cache
+│       │   ├── geo/spatial.ts      # Modul GIS Turf.js (proksimitas, avoid_polygons, peringatan rute)
+│       │   └── validation/         # Skema validasi runtime Zod
+│       ├── routes/apiRouter.ts     # Endpoint /api/magma, /api/osm, /api/routing, /api/reports, /api/verification
+│       ├── services/               # Integrasi MAGMA, Overpass OSM, OpenRouteService/OSRM, & penyimpanan laporan
+│       └── types/                  # Kontrak TypeScript kanonik bersama
+└── frontend/                       # Aplikasi Web UI Next.js + React + Leaflet (Port 3000)
+    ├── .env.example                # Contoh konfigurasi frontend (BACKEND_INTERNAL_URL)
+    ├── next.config.ts              # Rewrite proxy /api/* -> backend + security headers
+    ├── package.json
+    ├── tsconfig.json
+    └── src/
+        ├── app/                    # Halaman UI (/dashboard, /map, /hazards, /georoute, /geotrust/report, /verification, /settings)
+        ├── components/             # Layout, AttributionBanner, & GeoChainMap (Leaflet)
+        ├── constants/              # Konstanta tampilan & atribusi
+        └── types/                  # Kontrak TypeScript antarmuka (sinkron dengan backend)
 ```
 
-Saat ini belum tersedia `package.json`, konfigurasi TypeScript, contoh environment, entry point aplikasi, maupun konfigurasi pengujian.
+Lihat detail kontrak endpoint dan pembagian folder per anggota di [kontrak-api-dan-domain.md](kontrak-api-dan-domain.md).
 
 ## Alur Kerja Pengembangan
 
@@ -76,27 +64,39 @@ Contoh pesan commit:
 - `fix: improve road verification logic`
 - `docs: update project README`
 
-## Instalasi dan Konfigurasi
+## Instalasi, Konfigurasi & Cara Menjalankan
 
-### Kondisi saat ini
-
-Repository belum memiliki `package.json`, lockfile, entry point aplikasi, maupun konfigurasi environment. Karena itu, dependency belum dapat dipasang dan perintah server pengembangan belum dapat diverifikasi. File `.env.example` belum disediakan karena belum ada layanan terimplementasi yang menetapkan variabel apa saja yang diperlukan.
-
-### Setelah scaffold aplikasi dibuat
-
-1. Clone repository menggunakan URL repository tim:
-
+1. **Clone repository:**
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/santimelvira/geochain_magmaapi.git
    cd geochain_magmaapi
    ```
 
-2. Pasang dependency menggunakan package manager dan lockfile yang disimpan oleh tim.
-3. Buat `.env.local` setelah layanan yang terintegrasi dan variabel yang dibutuhkan dikonfirmasi. Jangan pernah meng-commit secret.
-4. Jalankan server pengembangan menggunakan script yang didefinisikan di `package.json`.
-5. Buka URL lokal yang ditampilkan oleh server pengembangan.
+2. **Pasang seluruh dependency (`backend/` dan `frontend/`):**
+   ```bash
+   npm run install:all
+   ```
 
-Langkah-langkah tersebut merupakan panduan untuk tahap berikutnya dan belum diuji pada scaffold saat ini.
+3. **Siapkan konfigurasi environment lokal (jangan pernah meng-commit `.env` / `.env.local`):**
+   - Salin `backend/.env.example` menjadi `backend/.env`, lalu isi `MAGMA_APP_ID`, `MAGMA_SECRET_KEY`, `AUTH_SESSION_SECRET`, kredensial akun petugas/verifikator, serta opsional `ORS_API_KEY`.
+   - Salin `frontend/.env.example` menjadi `frontend/.env.local` (default `BACKEND_INTERNAL_URL=http://localhost:4000`).
+
+4. **Jalankan server pengembangan:**
+   - **Cara 1 (1 Terminal dari root — direkomendasikan):**
+     ```bash
+     npm run dev
+     ```
+     Otomatis menyalakan `backend` di `http://localhost:4000` dan `frontend` di `http://localhost:3000`.
+   - **Cara 2 (2 Terminal terpisah):**
+     - Terminal 1: `cd backend && npm run dev`
+     - Terminal 2: `cd frontend && npm run dev`
+
+5. **Buka aplikasi:** akses `http://localhost:3000` di browser.
+
+6. **Perintah kualitas & kepatuhan sebelum Pull Request (dari root):**
+   - `npm run sync:contracts` — menyinkronkan kontrak `types/` & konstanta dari `backend` ke `frontend`.
+   - `npm run audit:compliance` — memindai kebocoran secret, menjalankan `npm audit`, dan memperbarui `docs/laporan-keamanan-dan-lisensi.md`.
+   - `npm run verify` — menjalankan seluruh pemeriksaan (`check:contracts`, `audit:compliance`, `typecheck`, dan `build` kedua folder).
 
 ## Pengembangan Selanjutnya
 

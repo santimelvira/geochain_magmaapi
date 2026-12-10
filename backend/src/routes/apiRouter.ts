@@ -1,0 +1,329 @@
+import { Router, type Request, type Response } from "express";
+import {
+  authenticateStakeholder,
+  clearSessionCookie,
+  getRequestUser,
+  hasRole,
+  writeSessionCookie,
+} from "../lib/auth/session";
+import { evaluateFacilityExposure, haversineDistanceKm } from "../lib/geo/spatial";
+import {
+  createRoadReportSchema,
+  locationLookupSchema,
+  loginSchema,
+  osmQuerySchema,
+  routeRequestSchema,
+  verifyRoadReportSchema,
+} from "../lib/validation/schemas";
+import { getMagmaHazardFeed, lookupMagmaLocationAwareness } from "../services/magmaService";
+import { getStudyAreaFacilities } from "../services/osmService";
+import {
+  createRoadReport,
+  listRoadReports,
+  updateRoadReportVerification,
+} from "../services/reportStore";
+import { planEmergencyRoute } from "../services/routingService";
+import type { NormalizedHazardEvent } from "../types";
+
+export const apiRouter = Router();
+
+// Health check
+apiRouter.get("/health", (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: {
+      service: "geochain-backend",
+      status: "ok",
+      timestamp: new Date().toISOString(),
+    },
+  });
+});
+
+// Auth endpoints
+apiRouter.get("/auth/login", (req: Request, res: Response) => {
+  const user = getRequestUser(req);
+  res.json({ success: true, data: { user } });
+});
+
+apiRouter.post("/auth/login", (req: Request, res: Response) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: parsed.error.issues[0]?.message || "Input login tidak valid.",
+    });
+    return;
+  }
+
+  const user = authenticateStakeholder(parsed.data.email, parsed.data.password);
+  if (!user) {
+    res.status(401).json({
+      success: false,
+      error: "Email atau kata sandi petugas tidak sesuai.",
+    });
+    return;
+  }
+
+  writeSessionCookie(res, user);
+  res.json({ success: true, data: { user } });
+});
+
+apiRouter.delete("/auth/login", (_req: Request, res: Response) => {
+  clearSessionCookie(res);
+  res.json({ success: true, data: { loggedOut: true } });
+});
+
+// MAGMA Hazard Feed (server-side proxy + persistent cache)
+apiRouter.get("/magma", async (_req: Request, res: Response) => {
+  try {
+    const result = await getMagmaHazardFeed();
+    res.json({
+      success: true,
+      data: result.data,
+      attribution: result.attribution,
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Gagal mengambil data resmi API MAGMA.";
+    res.status(502).json({ success: false, data: null, error: message });
+  }
+});
+
+// MAGMA Official KRB Point-in-Polygon Lookup
+apiRouter.get("/magma/location", async (req: Request, res: Response) => {
+  const parsed = locationLookupSchema.safeParse({
+    lat: req.query.lat,
+    lng: req.query.lng,
+  });
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error:
+        "Koordinat harus berada di dalam wilayah Indonesia (lat -11.5..6.5, lng 94.5..141.5).",
+    });
+    return;
+  }
+
+  try {
+    const result = await lookupMagmaLocationAwareness(parsed.data.lat, parsed.data.lng);
+    res.json({
+      success: true,
+      data: result.data,
+      attribution: result.attribution,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal mengecek zona KRB MAGMA.";
+    res.status(502).json({ success: false, data: null, error: message });
+  }
+});
+
+// OpenStreetMap Facilities enriched with MAGMA proximity
+apiRouter.get("/osm", async (req: Request, res: Response) => {
+  const parsed = osmQuerySchema.safeParse({
+    studyAreaId: typeof req.query.studyAreaId === "string" ? req.query.studyAreaId : undefined,
+  });
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: "Parameter studyAreaId tidak valid.",
+    });
+    return;
+  }
+
+  try {
+    const osmPayload = await getStudyAreaFacilities(parsed.data.studyAreaId);
+    let facilities = osmPayload.facilities;
+    let attribution = undefined;
+
+    try {
+      const magma = await getMagmaHazardFeed();
+      attribution = magma.attribution;
+      const allHazards = [
+        ...magma.data.volcanoes,
+        ...magma.data.eruptions,
+        ...magma.data.earthquakes,
+        ...magma.data.groundMovements,
+      ];
+      facilities = osmPayload.facilities.map((f) => evaluateFacilityExposure(f, allHazards));
+    } catch {
+      // Tetap kembalikan fasilitas OSM dengan exposureLevel="unknown"
+    }
+
+    res.json({
+      success: true,
+      data: {
+        ...osmPayload,
+        facilities,
+      },
+      attribution,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal mengambil data fasilitas OSM.";
+    res.status(502).json({ success: false, data: null, error: message });
+  }
+});
+
+// GeoTrust Road Condition Reports
+apiRouter.get("/reports", (_req: Request, res: Response) => {
+  const reports = listRoadReports();
+  res.json({ success: true, data: reports });
+});
+
+apiRouter.post("/reports", async (req: Request, res: Response) => {
+  const user = getRequestUser(req);
+  if (!hasRole(user, ["officer", "verifier"])) {
+    res.status(401).json({
+      success: false,
+      data: null,
+      error: "Autentikasi petugas/relawan diperlukan untuk mengirim laporan kondisi jalan.",
+    });
+    return;
+  }
+
+  const parsed = createRoadReportSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: parsed.error.issues[0]?.message || "Data laporan tidak valid.",
+    });
+    return;
+  }
+
+  let magmaContext = undefined;
+  try {
+    const feed = await getMagmaHazardFeed();
+    const hazards = [
+      ...feed.data.volcanoes.filter((v) => (v.officialLevel ?? 1) >= 2),
+      ...feed.data.eruptions,
+      ...feed.data.earthquakes,
+      ...feed.data.groundMovements,
+    ];
+    let minDist = Number.POSITIVE_INFINITY;
+    let nearest = null;
+    for (const h of hazards) {
+      const d = haversineDistanceKm(parsed.data.coordinate, h.coordinate);
+      if (d < minDist) {
+        minDist = d;
+        nearest = h;
+      }
+    }
+    if (nearest) {
+      magmaContext = {
+        nearestHazardId: nearest.id,
+        nearestHazardTitle: nearest.title,
+        distanceKm: minDist,
+        note:
+          minDist <= 25
+            ? `Berjarak ~${minDist} km dari ${nearest.title} (${nearest.officialStatus}). Menunggu verifikasi petugas.`
+            : `Berjarak ~${minDist} km dari kejadian aktif MAGMA terdekat (${nearest.title}). Perlu konfirmasi lapangan.`,
+      };
+    }
+  } catch {
+    // Lanjutkan tanpa konteks MAGMA jika upstream sementara tidak tersedia
+  }
+
+  const created = createRoadReport({
+    ...parsed.data,
+    actor: user!,
+    magmaContext,
+  });
+
+  res.status(201).json({ success: true, data: created });
+});
+
+// Verification Queue Action (Verifier RBAC)
+apiRouter.post("/verification", (req: Request, res: Response) => {
+  const user = getRequestUser(req);
+  if (!user) {
+    res.status(401).json({
+      success: false,
+      data: null,
+      error: "Silakan login sebagai verifikator terlebih dahulu.",
+    });
+    return;
+  }
+
+  if (!hasRole(user, ["verifier"])) {
+    res.status(403).json({
+      success: false,
+      data: null,
+      error:
+        "Hanya akun berwenang (Verifikator Pusdalops) yang dapat mengubah status verifikasi.",
+    });
+    return;
+  }
+
+  const parsed = verifyRoadReportSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: parsed.error.issues[0]?.message || "Input verifikasi tidak valid.",
+    });
+    return;
+  }
+
+  const updated = updateRoadReportVerification({
+    ...parsed.data,
+    actor: user,
+  });
+
+  if (!updated) {
+    res.status(404).json({
+      success: false,
+      data: null,
+      error: "Laporan tidak ditemukan.",
+    });
+    return;
+  }
+
+  res.json({ success: true, data: updated });
+});
+
+// GeoRoute Emergency Routing
+apiRouter.post("/routing", async (req: Request, res: Response) => {
+  const parsed = routeRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: parsed.error.issues[0]?.message || "Parameter permintaan rute tidak valid.",
+    });
+    return;
+  }
+
+  try {
+    let hazards: NormalizedHazardEvent[] = [];
+    let attribution = undefined;
+
+    try {
+      const feed = await getMagmaHazardFeed();
+      attribution = feed.attribution;
+      hazards = [
+        ...feed.data.volcanoes,
+        ...feed.data.eruptions,
+        ...feed.data.earthquakes,
+        ...feed.data.groundMovements,
+      ];
+    } catch {
+      // Lanjutkan routing dengan catatan keterbatasan
+    }
+
+    const reports = listRoadReports();
+    const plan = await planEmergencyRoute(parsed.data, hazards, reports);
+
+    res.json({
+      success: true,
+      data: plan,
+      attribution,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal menghitung rute darurat.";
+    res.status(500).json({ success: false, data: null, error: message });
+  }
+});

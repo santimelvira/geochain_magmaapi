@@ -1,0 +1,104 @@
+import type { StudyAreaPreset } from "@/types";
+
+export const MAGMA_ATTRIBUTION_SOURCE = "MAGMA Indonesia, PVMBG" as const;
+
+export const MAGMA_OFFICIAL_URL = "https://magma.esdm.go.id" as const;
+
+export const MAGMA_DISCLAIMER =
+  "Aplikasi GEOCHAIN bukan merupakan kanal peringatan resmi PVMBG. Seluruh status dan tingkat aktivitas kebencanaan geologi merujuk pada data resmi MAGMA Indonesia, PVMBG. Rekomendasi paparan dan rute merupakan dukungan keputusan, bukan jaminan keamanan rute dan bukan pengganti arahan petugas di lapangan." as const;
+
+export const VOLCANO_LEVEL_MAP: Record<
+  number,
+  { label: string; shortLabel: string; color: string; badgeClass: string }
+> = {
+  1: {
+    label: "Level I (Normal)",
+    shortLabel: "Normal",
+    color: "#16a34a",
+    badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  },
+  2: {
+    label: "Level II (Waspada)",
+    shortLabel: "Waspada",
+    color: "#ca8a04",
+    badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
+  },
+  3: {
+    label: "Level III (Siaga)",
+    shortLabel: "Siaga",
+    color: "#ea580c",
+    badgeClass: "bg-orange-100 text-orange-900 border-orange-300",
+  },
+  4: {
+    label: "Level IV (Awas)",
+    shortLabel: "Awas",
+    color: "#dc2626",
+    badgeClass: "bg-red-100 text-red-900 border-red-300",
+  },
+};
+
+export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
+  {
+    id: "merapi-diy-jateng",
+    name: "Kawasan Merapi (Sleman – Magelang – Klaten)",
+    province: "DI Yogyakarta & Jawa Tengah",
+    description:
+      "Koridor evakuasi dan distribusi logistik lereng selatan–barat Gunung Merapi menuju RS rujukan & posko utama.",
+    center: { lat: -7.62, lng: 110.42 },
+    zoom: 11,
+    bbox: { south: -7.82, west: 110.22, north: -7.45, east: 110.62 },
+    defaultOrigin: {
+      name: "Posko BPBD Sleman / Pakem",
+      coordinate: { lat: -7.6647, lng: 110.4184 },
+    },
+    defaultDestination: {
+      name: "RSUD Sleman (Rujukan Evakuasi)",
+      coordinate: { lat: -7.6869, lng: 110.3418 },
+    },
+  },
+  {
+    id: "semeru-lumajang",
+    name: "Kawasan Semeru (Lumajang – Malang)",
+    province: "Jawa Timur",
+    description:
+      "Koridor akses bantuan dan evakuasi sekitar Pronojiwo, Candipuro, dan Pasirian menuju pusat layanan Lumajang.",
+    center: { lat: -8.16, lng: 113.06 },
+    zoom: 11,
+    bbox: { south: -8.32, west: 112.82, north: -8.02, east: 113.28 },
+    defaultOrigin: {
+      name: "Posko Candipuro",
+      coordinate: { lat: -8.1986, lng: 113.0472 },
+    },
+    defaultDestination: {
+      name: "RSUD dr. Haryoto Lumajang",
+      coordinate: { lat: -8.1332, lng: 113.2248 },
+    },
+  },
+  {
+    id: "bandung-raya",
+    name: "Bandung Raya (Lembang – Bandung Barat)",
+    province: "Jawa Barat",
+    description:
+      "Koridor kesiapsiagaan aktivitas Gunung Tangkuban Parahu, Sesar Lembang, dan rawan gerakan tanah.",
+    center: { lat: -6.84, lng: 107.61 },
+    zoom: 11,
+    bbox: { south: -7.02, west: 107.42, north: -6.68, east: 107.82 },
+    defaultOrigin: {
+      name: "Posko Siaga Lembang",
+      coordinate: { lat: -6.8117, lng: 107.6177 },
+    },
+    defaultDestination: {
+      name: "RSUP Dr. Hasan Sadikin Bandung",
+      coordinate: { lat: -6.8979, lng: 107.5988 },
+    },
+  },
+];
+
+export const ROAD_CATEGORY_LABELS: Record<string, string> = {
+  road_closed: "Jalan Ditutup Total",
+  landslide_debris: "Tertutup Material Longsor",
+  bridge_damaged: "Jembatan Rusak / Putus",
+  volcanic_ash_thick: "Timbunan Abu Vulkanik Tebal",
+  flooded_lahar: "Aliran Lahar / Banjir Bandang",
+  structural_crack: "Retakan / Amblesan Badan Jalan",
+};

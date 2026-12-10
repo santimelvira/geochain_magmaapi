@@ -1,0 +1,263 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  LogIn,
+  LogOut,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import type { SessionUser } from "@/types";
+
+function LoginContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next") || "/dashboard";
+
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/login", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json: { data?: { user?: SessionUser | null } }) => {
+        setCurrentUser(json.data?.user ?? null);
+      })
+      .finally(() => setChecking(false));
+  }, []);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const json = (await res.json()) as {
+        success: boolean;
+        error?: string;
+        data?: { user: SessionUser };
+      };
+      if (!res.ok || !json.success) {
+        setError(json.error || "Autentikasi gagal. Periksa kembali email dan kata sandi.");
+      } else {
+        setCurrentUser(json.data?.user ?? null);
+        const safeTarget = nextPath.startsWith("/") ? nextPath : "/dashboard";
+        router.push(safeTarget);
+        router.refresh();
+      }
+    } catch {
+      setError("Tidak dapat menghubungi server autentikasi GEOCHAIN.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/login", { method: "DELETE" });
+    setCurrentUser(null);
+    router.refresh();
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl py-4">
+      <div className="grid gap-6 lg:grid-cols-5">
+        {/* Info Peran Stakeholder */}
+        <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-950 p-6 text-white lg:col-span-2">
+          <div className="inline-flex items-center gap-2 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-400">
+            <Lock className="h-3.5 w-3.5" />
+            Akses Terautentikasi RBAC
+          </div>
+          <h1 className="text-xl font-bold leading-snug">
+            Portal Petugas Lapangan &amp; Verifikator Pusdalops
+          </h1>
+          <p className="text-xs leading-relaxed text-slate-300">
+            Pemantauan peta bencana, Hazard Monitor, dan perencanaan rute dapat diakses langsung
+            tanpa login. Autentikasi diwajibkan khusus untuk fungsi pelaporan dan verifikasi
+            kondisi jalan.
+          </p>
+
+          <div className="space-y-3 pt-2 text-xs">
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+              <div className="flex items-center gap-2 font-bold text-blue-300">
+                <ShieldAlert className="h-4 w-4" />
+                Peran 1: Petugas Lapangan
+              </div>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Mencatat hambatan akses jalan, jembatan rusak, longsoran, atau timbunan abu beserta
+                radius terdampak (status awal: <em>Pending</em>).
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+              <div className="flex items-center gap-2 font-bold text-emerald-300">
+                <ShieldCheck className="h-4 w-4" />
+                Peran 2: Verifikator Pusdalops
+              </div>
+              <p className="mt-1 text-[11px] text-slate-400">
+                Meninjau laporan masuk dan menetapkan status <em>Verified</em> agar sistem GeoRoute
+                mengalihkan armada dari jalan rusak.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Kartu Form Login */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 lg:col-span-3">
+          {checking ? (
+            <div className="py-12 text-center text-xs text-slate-500">
+              Memeriksa sesi autentikasi...
+            </div>
+          ) : currentUser ? (
+            <div className="space-y-4">
+              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                <CheckCircle2 className="h-4 w-4" />
+                Sesi Aktif
+              </div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Anda masuk sebagai {currentUser.name}
+              </h2>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs space-y-1.5">
+                <div>
+                  <span className="text-slate-500">Email:</span>{" "}
+                  <strong className="text-slate-900">{currentUser.email}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Instansi:</span>{" "}
+                  <strong className="text-slate-900">{currentUser.agency}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">Hak Akses:</span>{" "}
+                  <strong className="uppercase text-slate-900">{currentUser.role}</strong>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 pt-2">
+                <Link
+                  href="/geotrust/report"
+                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  Buka Lapor Akses Jalan
+                </Link>
+                {currentUser.role === "verifier" && (
+                  <Link
+                    href="/verification"
+                    className="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-600"
+                  >
+                    Buka Panel Verifikasi
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Keluar Sesi
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Masuk ke Akun Petugas</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Gunakan kredensial petugas atau verifikator yang dikonfigurasi pada server backend.
+              </p>
+
+              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Email Instansi
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="petugas@geochain.local"
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Kata Sandi</label>
+                  <div className="relative mt-1.5">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={8}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Masukkan kata sandi petugas"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-700"
+                      aria-label="Tampilkan kata sandi"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                >
+                  <LogIn className="h-4 w-4" />
+                  {loading ? "Memverifikasi Kredensial..." : "Masuk ke GEOCHAIN"}
+                </button>
+              </form>
+
+              <div className="mt-5 border-t border-slate-100 pt-4 text-[11px] text-slate-500">
+                Sesi disimpan menggunakan <code>HTTP-only signed cookie</code> tanpa mengekspos
+                token ke penyimpanan peramban.
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-12 text-center text-xs text-slate-500">Memuat halaman login...</div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
+  );
+}

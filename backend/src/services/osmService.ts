@@ -1,0 +1,229 @@
+import { getServerEnv } from "../config/env";
+import { STUDY_AREA_PRESETS } from "../constants/attribution";
+import { readCache, writeCache } from "../lib/cache/fileCache";
+import type { FacilityCategory, OsmFacilitiesPayload, PublicFacility } from "../types";
+
+const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
+  "merapi-diy-jateng": [
+    {
+      id: "fb-merapi-1",
+      name: "RSUD Sleman",
+      category: "hospital",
+      coordinate: { lat: -7.6869, lng: 110.3418 },
+      address: "Jl. Bhayangkara No. 48, Murangan, Sleman",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-merapi-2",
+      name: "RS Panti Nugroho Pakem",
+      category: "hospital",
+      coordinate: { lat: -7.6666, lng: 110.4158 },
+      address: "Jl. Kaliurang KM 17, Pakem, Sleman",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-merapi-3",
+      name: "Puskesmas Cangkringan",
+      category: "clinic",
+      coordinate: { lat: -7.6561, lng: 110.4614 },
+      address: "Argomulyo, Cangkringan, Sleman",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-merapi-4",
+      name: "Barak Pengungsian Glagaharjo",
+      category: "shelter",
+      coordinate: { lat: -7.6388, lng: 110.4712 },
+      address: "Glagaharjo, Cangkringan, Sleman",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-merapi-5",
+      name: "RSUD Muntilan Magelang",
+      category: "hospital",
+      coordinate: { lat: -7.5811, lng: 110.2899 },
+      address: "Jl. Kartini No. 13, Muntilan, Magelang",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+  ],
+  "semeru-lumajang": [
+    {
+      id: "fb-semeru-1",
+      name: "RSUD dr. Haryoto Lumajang",
+      category: "hospital",
+      coordinate: { lat: -8.1332, lng: 113.2248 },
+      address: "Jl. Basuki Rahmat No. 5, Lumajang",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-2",
+      name: "Puskesmas Candipuro",
+      category: "clinic",
+      coordinate: { lat: -8.1986, lng: 113.0472 },
+      address: "Candipuro, Lumajang",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-3",
+      name: "RSUD Pasirian",
+      category: "hospital",
+      coordinate: { lat: -8.2116, lng: 113.1128 },
+      address: "Jl. Raya Pasirian, Lumajang",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-4",
+      name: "Puskesmas Pronojiwo",
+      category: "clinic",
+      coordinate: { lat: -8.2131, lng: 112.9369 },
+      address: "Pronojiwo, Lumajang",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+  ],
+  "bandung-raya": [
+    {
+      id: "fb-bdg-1",
+      name: "RSUP Dr. Hasan Sadikin Bandung",
+      category: "hospital",
+      coordinate: { lat: -6.8979, lng: 107.5988 },
+      address: "Jl. Pasteur No. 38, Bandung",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-bdg-2",
+      name: "RSUD Lembang",
+      category: "hospital",
+      coordinate: { lat: -6.8147, lng: 107.6194 },
+      address: "Jl. Raya Lembang No. 11, Bandung Barat",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-bdg-3",
+      name: "Puskesmas Cikole Lembang",
+      category: "clinic",
+      coordinate: { lat: -6.7945, lng: 107.6512 },
+      address: "Cikole, Lembang, Bandung Barat",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+  ],
+};
+
+function mapOsmCategory(tags: Record<string, string> = {}): FacilityCategory {
+  if (tags.amenity === "hospital") return "hospital";
+  if (tags.amenity === "clinic" || tags.healthcare) return "clinic";
+  if (tags.amenity === "school" || tags.amenity === "university") return "school";
+  if (tags.amenity === "fire_station") return "fire_station";
+  if (tags.amenity === "police") return "police";
+  return "shelter";
+}
+
+export async function getStudyAreaFacilities(studyAreaId: string): Promise<OsmFacilitiesPayload> {
+  const preset =
+    STUDY_AREA_PRESETS.find((p) => p.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
+  const cacheKey = `osm_facilities_${preset.id}`;
+  const cached = readCache<OsmFacilitiesPayload>(cacheKey);
+
+  if (cached.record && !cached.isExpired) {
+    return cached.record.value;
+  }
+
+  const env = getServerEnv();
+  const { south, west, north, east } = preset.bbox;
+  const overpassQuery = `
+[out:json][timeout:12];
+(
+  node["amenity"~"hospital|clinic|fire_station|shelter|community_centre"](${south},${west},${north},${east});
+  way["amenity"~"hospital|clinic|fire_station"](${south},${west},${north},${east});
+);
+out center 60;
+`.trim();
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    const res = await fetch(env.overpassApiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "GEOCHAIN-MAGMA-Hackathon/0.1 (Emergency Decision Support)",
+      },
+      body: `data=${encodeURIComponent(overpassQuery)}`,
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      throw new Error(`Overpass HTTP ${res.status}`);
+    }
+
+    const json = (await res.json()) as {
+      elements?: Array<{
+        id: number;
+        lat?: number;
+        lon?: number;
+        center?: { lat: number; lon: number };
+        tags?: Record<string, string>;
+      }>;
+    };
+
+    const parsed: PublicFacility[] = (json.elements ?? [])
+      .map((el) => {
+        const lat = el.lat ?? el.center?.lat;
+        const lng = el.lon ?? el.center?.lon;
+        const name = el.tags?.name?.trim();
+        if (!lat || !lng || !name) return null;
+        return {
+          id: `osm-${el.id}`,
+          osmId: String(el.id),
+          name,
+          category: mapOsmCategory(el.tags),
+          coordinate: { lat, lng },
+          address: el.tags?.["addr:street"] || el.tags?.["addr:full"] || null,
+          source: "OpenStreetMap (Overpass)" as const,
+          exposureLevel: "unknown" as const,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .slice(0, 50);
+
+    if (parsed.length === 0) {
+      throw new Error("Overpass returned 0 named facilities");
+    }
+
+    const payload: OsmFacilitiesPayload = {
+      studyAreaId: preset.id,
+      bbox: preset.bbox,
+      facilities: parsed,
+      fetchedAt: new Date().toISOString(),
+      source: "OpenStreetMap (Overpass)",
+      isFallback: false,
+    };
+
+    writeCache(cacheKey, payload, 6 * 3600); // Cache 6 jam
+    return payload;
+  } catch {
+    const fallback: OsmFacilitiesPayload = {
+      studyAreaId: preset.id,
+      bbox: preset.bbox,
+      facilities: FALLBACK_FACILITIES[preset.id] ?? FALLBACK_FACILITIES["merapi-diy-jateng"],
+      fetchedAt: new Date().toISOString(),
+      source: "Fallback Lokal (Overpass Tidak Tersedia)",
+      isFallback: true,
+    };
+    writeCache(cacheKey, fallback, 300);
+    return fallback;
+  }
+}

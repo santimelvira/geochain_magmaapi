@@ -1,0 +1,52 @@
+# Dependencies (root, frontend, backend)
+node_modules/
+**/node_modules/
+.pnp
+.pnp.*
+
+# Build outputs
+.next/
+**/.next/
+out/
+**/out/
+build/
+**/build/
+dist/
+**/dist/
+
+# Runtime cache & local data (NEVER commit tokens or local caches)
+.cache/
+**/.cache/
+data/*.json
+**/data/*.json
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment files (NEVER commit secrets in any subfolder!)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Testing & coverage
+coverage/
+**/coverage/
+
+# Logs & typebuild info
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.tsbuildinfo
+**/*.tsbuildinfo
+next-env.d.ts
+**/next-env.d.ts
+
+# OS & editor
+.DS_Store
+*.pem
+Thumbs.db
+.vscode/
+.idea/

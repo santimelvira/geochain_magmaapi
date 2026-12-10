@@ -1,33 +1,25 @@
-# Status Proyek dan Informasi yang Belum Tersedia
+# Status Proyek GEOCHAIN
 
 ## Status Saat Ini
 
-### Sudah tersedia dan diverifikasi
+### Sudah Diimplementasikan & Diverifikasi
+- **Pemisahan 2 folder utama bebas konflik:**
+  - `backend/` — Server Express 5 + TypeScript + Turf.js + Zod (`0` kerentanan `npm audit`, lulus `tsc --noEmit` & `npm run build`).
+  - `frontend/` — Aplikasi Next.js 16 + React 19 + TypeScript + Tailwind CSS + Leaflet (`0` kerentanan `npm audit`, rewrite `/api/*` ke backend).
+- **Keamanan Kredensial & Git:**
+  - `.gitignore` mengisolasi `backend/.env`, `frontend/.env.local`, seluruh `node_modules/`, `.next/`, `dist/`, dan `.cache/`.
+  - `backend/.env.example` dan `frontend/.env.example` tersedia tanpa nilai rahasia.
+- **Kontrak Bersama (`types/` & `validation/schemas.ts`):**
+  - Kontrak TypeScript terpadu untuk MAGMA API v2, fasilitas OSM, GeoTrust, Verifikasi, dan GeoRoute.
+- **Layanan Backend & Proxy MAGMA:**
+  - `magmaService.ts` dengan *persistent bearer token cache* (menjaga batas ≤ 1 login/jam) dan *response cache* (TTL default 120 detik) + *stale-cache fallback*.
+  - Proxy server-side untuk `/api/magma`, `/api/magma/location` (KRB resmi PVMBG), `/api/osm`, `/api/routing` (ORS/OSRM), `/api/reports` (wajib login petugas), `/api/verification` (wajib login verifikator), dan `/api/auth/login` (HTTP-only signed session cookie).
+- **Antarmuka Dasar Web (`frontend/`):**
+  - Landing page beranda (`/`), halaman login khusus petugas & verifikator (`/login`), navigasi terpadu, `<AttributionBanner />` (`"MAGMA Indonesia, PVMBG"`, timestamp, disclaimer), komponen peta Leaflet `GeoChainMap` dengan legenda dan pembeda visual rute (`recommended_fastest` hijau solid, `alternative_clear` biru garis, `affected_damaged` merah titik + simbol `✕`), serta halaman `/dashboard`, `/map`, `/hazards`, `/georoute`, `/geotrust/report`, `/verification`, dan `/settings`.
 
-- Scaffold direktori proyek (`src/`, `public/`, dan subdirektori `tests/`).
-- Dokumentasi proyek di `README.md` dan folder `docs/`.
+### Pengembangan Lanjutan Tim (Hari 2–3)
+- **MELPI (`frontend/`):** Penyempurnaan UX halaman, filter/detail interaktif, indikator visual peta, dan responsivitas mobile.
+- **ADNAN (`backend/`):** Integrasi database persisten (Supabase PostgreSQL bila dipilih), penguatan logging/error handling, dan konfigurasi `ORS_API_KEY` produksi.
+- **YULI (`backend/src/lib/geo/spatial.ts`):** Kalibrasi parameter radius/koridor paparan spasial, uji skenario rute terblokir, dan validasi area studi.
 
-Belum ada perilaku aplikasi yang diimplementasikan atau diuji.
-
-### Belum diimplementasikan
-
-- Aplikasi Next.js dan route halaman.
-- Dependency, konfigurasi TypeScript/Tailwind, dan script.
-- Integrasi MAGMA, Overpass, atau OpenRouteService.
-- Peta interaktif, routing, pengiriman laporan, verifikasi, dan dashboard.
-- Skema database, autentikasi, dan kebijakan akses.
-- Pengujian unit, integrasi, atau end-to-end.
-- `.env.example` dan konfigurasi deployment.
-
-## Informasi yang Perlu Dikonfirmasi
-
-- URL repository resmi dan package manager.
-- Endpoint MAGMA yang dipilih, format respons, ketersediaan, autentikasi, dan batas penggunaan.
-- Paket/limit OpenRouteService serta format request alternatif/penghindaran yang didukung.
-- Area studi dan batas query Overpass.
-- Apakah Supabase dan autentikasi pengguna akan digunakan; jika ya, peran reviewer dan kebijakan aksesnya.
-- Penanganan dan masa penyimpanan foto bukti, jika fitur unggah disertakan.
-- Data demo yang boleh digunakan dan cara memberi label padanya.
-- Penanggung jawab akhir kontrak API/domain bersama serta ketersediaan jadwal MELPI, ADNAN, dan YULI.
-
-Lihat [arsitektur dan ruang lingkup](arsitektur.md), [panduan pengembangan](pengembangan.md), serta [tanggung jawab tim dan linimasa](tim-dan-linimasa.md) untuk rincian lainnya.
+Lihat detail kontrak dan cara menjalankan di [kontrak-api-dan-domain.md](kontrak-api-dan-domain.md).

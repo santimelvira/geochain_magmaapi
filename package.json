@@ -1,0 +1,14 @@
+{
+  "name": "geochain-monorepo-root",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Root orchestrator scripts for GEOCHAIN (frontend/ + backend/)",
+  "scripts": {
+    "dev": "node scripts/dev-all.mjs",
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "sync:contracts": "node scripts/sync-contracts.mjs",
+    "check:contracts": "node scripts/sync-contracts.mjs --check",
+    "audit:compliance": "node scripts/audit-and-compliance.mjs",
+    "verify": "node scripts/verify-all.mjs"
+  }
+}
