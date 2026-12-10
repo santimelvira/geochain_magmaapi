@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Activity,
+  Building2,
   CheckCircle2,
   Compass,
   Home,
@@ -24,10 +25,11 @@ const NAV_ITEMS = [
   { href: "/", label: "Beranda", icon: Home },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/map", label: "Peta GIS", icon: MapIcon },
-  { href: "/hazards", label: "Hazard Monitor", icon: Activity },
+  { href: "/hazards", label: "Hazard", icon: Activity },
   { href: "/georoute", label: "GeoRoute", icon: Navigation },
-  { href: "/geotrust/report", label: "Lapor Akses", icon: ShieldAlert },
+  { href: "/geotrust", label: "GeoTrust", icon: ShieldAlert },
   { href: "/verification", label: "Verifikasi", icon: CheckCircle2 },
+  { href: "/infrastructure", label: "Infrastruktur", icon: Building2 },
   { href: "/settings", label: "Pengaturan", icon: Settings },
 ];
 

@@ -1,7 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -61,14 +62,27 @@ function getRouteCardTheme(status: RouteCandidate["routeStatus"]) {
   };
 }
 
-export default function GeoRoutePage() {
-  const [presetId, setPresetId] = useState(STUDY_AREA_PRESETS[0].id);
+function GeoRouteContent() {
+  const searchParams = useSearchParams();
+  const initialPreset = searchParams.get("preset") || STUDY_AREA_PRESETS[0].id;
+  const [presetId, setPresetId] = useState(initialPreset);
   const preset = STUDY_AREA_PRESETS.find((p) => p.id === presetId) ?? STUDY_AREA_PRESETS[0];
+
+  const qDestLat = searchParams.get("destLat");
+  const qDestLng = searchParams.get("destLng");
 
   const [originLat, setOriginLat] = useState(preset.defaultOrigin.coordinate.lat);
   const [originLng, setOriginLng] = useState(preset.defaultOrigin.coordinate.lng);
-  const [destLat, setDestLat] = useState(preset.defaultDestination.coordinate.lat);
-  const [destLng, setDestLng] = useState(preset.defaultDestination.coordinate.lng);
+  const [destLat, setDestLat] = useState(
+    qDestLat && Number.isFinite(Number(qDestLat))
+      ? Number(qDestLat)
+      : preset.defaultDestination.coordinate.lat
+  );
+  const [destLng, setDestLng] = useState(
+    qDestLng && Number.isFinite(Number(qDestLng))
+      ? Number(qDestLng)
+      : preset.defaultDestination.coordinate.lng
+  );
   const [missionType, setMissionType] = useState<EmergencyMissionType>("evacuation");
   const [avoidVerified, setAvoidVerified] = useState(true);
   const [pickMode, setPickMode] = useState<"origin" | "destination" | null>(null);
@@ -114,8 +128,14 @@ export default function GeoRoutePage() {
   useEffect(() => {
     const oLat = preset.defaultOrigin.coordinate.lat;
     const oLng = preset.defaultOrigin.coordinate.lng;
-    const dLat = preset.defaultDestination.coordinate.lat;
-    const dLng = preset.defaultDestination.coordinate.lng;
+    const hasQueryDest =
+      presetId === initialPreset &&
+      qDestLat !== null &&
+      qDestLng !== null &&
+      Number.isFinite(Number(qDestLat)) &&
+      Number.isFinite(Number(qDestLng));
+    const dLat = hasQueryDest ? Number(qDestLat) : preset.defaultDestination.coordinate.lat;
+    const dLng = hasQueryDest ? Number(qDestLng) : preset.defaultDestination.coordinate.lng;
     setOriginLat(oLat);
     setOriginLng(oLng);
     setDestLat(dLat);
@@ -461,5 +481,17 @@ export default function GeoRoutePage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function GeoRoutePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-12 text-center text-xs text-slate-500">Memuat halaman GeoRoute...</div>
+      }
+    >
+      <GeoRouteContent />
+    </Suspense>
   );
 }

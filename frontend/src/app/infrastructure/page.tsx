@@ -1,0 +1,201 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Building2, Navigation, Search } from "lucide-react";
+import { AttributionBanner } from "@/components/layout/AttributionBanner";
+import { STUDY_AREA_PRESETS } from "@/constants/attribution";
+import type {
+  DataAttribution,
+  FacilityCategory,
+  OsmFacilitiesPayload,
+  PublicFacility,
+} from "@/types";
+
+const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[420px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-xs text-slate-500">
+      Memuat peta infrastruktur publik...
+    </div>
+  ),
+});
+
+const CATEGORY_LABELS: Record<FacilityCategory, string> = {
+  hospital: "Rumah Sakit",
+  clinic: "Puskesmas / Klinik",
+  fire_station: "Pos Pemadam Kebakaran",
+  shelter: "Posko / Barak Pengungsian",
+  school: "Sekolah / Pendidikan",
+  police: "Pos Kepolisian",
+  logistics_hub: "Gudang Logistik",
+};
+
+export default function InfrastructurePage() {
+  const [studyAreaId, setStudyAreaId] = useState(STUDY_AREA_PRESETS[0].id);
+  const [osm, setOsm] = useState<OsmFacilitiesPayload | null>(null);
+  const [attribution, setAttribution] = useState<DataAttribution | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const preset =
+    STUDY_AREA_PRESETS.find((p) => p.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
+
+  useEffect(() => {
+    setLoading(true);
+    fetch(`/api/osm?studyAreaId=${encodeURIComponent(studyAreaId)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json.success) {
+          setOsm(json.data);
+          setAttribution(json.attribution ?? null);
+        }
+      })
+      .finally(() => setLoading(false));
+  }, [studyAreaId]);
+
+  const filtered: PublicFacility[] = (osm?.facilities ?? []).filter((f) => {
+    if (categoryFilter !== "all" && f.category !== categoryFilter) return false;
+    if (search.trim() && !f.name.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
+            Infrastruktur &amp; Fasilitas Layanan Darurat
+          </h1>
+          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+            Daftar rumah sakit, puskesmas, pos pemadam kebakaran, dan posko pada area studi dari
+            OpenStreetMap, siap dipilih sebagai tujuan di <strong>GeoRoute</strong>.
+          </p>
+        </div>
+
+        <select
+          value={studyAreaId}
+          onChange={(e) => setStudyAreaId(e.target.value)}
+          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+        >
+          {STUDY_AREA_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <AttributionBanner attribution={attribution} compact />
+
+      <GeoChainMap
+        center={preset.center}
+        zoom={preset.zoom}
+        facilities={filtered}
+        heightClass="h-[380px]"
+        showRouteLegend={false}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            ["all", "Semua Fasilitas"],
+            ["hospital", "Rumah Sakit"],
+            ["clinic", "Puskesmas / Klinik"],
+            ["fire_station", "Pemadam Kebakaran"],
+            ["shelter", "Posko / Pengungsian"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setCategoryFilter(key)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                categoryFilter === key
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama fasilitas..."
+            className="w-full rounded-xl border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs"
+          />
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+          Memuat data fasilitas OpenStreetMap...
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+          Tidak ada fasilitas yang cocok dengan filter pencarian pada area studi ini.
+        </div>
+      ) : (
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((fac) => (
+            <div
+              key={fac.id}
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Building2 className="h-4 w-4 shrink-0 text-blue-600" />
+                    <h2 className="text-xs font-bold text-slate-900">{fac.name}</h2>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                      fac.exposureLevel === "high_proximity"
+                        ? "bg-red-100 text-red-800"
+                        : fac.exposureLevel === "watch"
+                          ? "bg-amber-100 text-amber-900"
+                          : "bg-emerald-100 text-emerald-800"
+                    }`}
+                  >
+                    {fac.exposureLevel === "high_proximity"
+                      ? "Proksimitas Dekat"
+                      : fac.exposureLevel === "watch"
+                        ? "Zona Pantau"
+                        : "Di Luar Proksimitas Inti"}
+                  </span>
+                </div>
+
+                <p className="mt-1.5 text-[11px] text-slate-600">
+                  {CATEGORY_LABELS[fac.category] ?? fac.category}
+                  {fac.nearestHazardKm !== null && fac.nearestHazardKm !== undefined
+                    ? ` · ~${fac.nearestHazardKm} km dari ${fac.nearestHazardTitle ?? "bahaya"}`
+                    : ""}
+                </p>
+                <p className="mt-1 font-mono text-[10px] text-slate-400">
+                  {fac.coordinate.lat}, {fac.coordinate.lng} · {fac.source}
+                </p>
+              </div>
+
+              <div className="mt-3 pt-2 border-t border-slate-100">
+                <Link
+                  href={`/georoute?preset=${encodeURIComponent(studyAreaId)}&destLat=${fac.coordinate.lat}&destLng=${fac.coordinate.lng}`}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                >
+                  <Navigation className="h-3 w-3" />
+                  Jadikan Tujuan di GeoRoute
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -285,6 +285,74 @@ apiRouter.post("/verification", (req: Request, res: Response) => {
   res.json({ success: true, data: updated });
 });
 
+// RESTful PATCH /api/reports/:id compatibility (mendukung sesi verifier maupun Bearer REVIEWER_TOKEN)
+apiRouter.patch("/reports/:id", (req: Request, res: Response) => {
+  const sessionUser = getRequestUser(req);
+  const reviewerToken = process.env.REVIEWER_TOKEN?.trim();
+  const bearerHeader = req.headers.authorization;
+  const hasValidBearer =
+    Boolean(reviewerToken) && bearerHeader === `Bearer ${reviewerToken}`;
+
+  if (!hasRole(sessionUser, ["verifier"]) && !hasValidBearer) {
+    res.status(401).json({
+      success: false,
+      data: null,
+      error: "Hanya Verifikator Pusdalops berwenang yang dapat memperbarui status laporan.",
+    });
+    return;
+  }
+
+  const rawStatus = typeof req.body?.status === "string" ? req.body.status : req.body?.toStatus;
+  const mappedStatus =
+    rawStatus === "New"
+      ? "Pending"
+      : rawStatus === "Reviewed"
+        ? "Needs Confirmation"
+        : rawStatus;
+
+  const parsed = verifyRoadReportSchema.safeParse({
+    reportId: String(req.params.id || ""),
+    toStatus: mappedStatus,
+    note:
+      typeof req.body?.note === "string" && req.body.note.trim().length >= 3
+        ? req.body.note
+        : `Status diperbarui menjadi ${mappedStatus}.`,
+  });
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: parsed.error.issues[0]?.message || "Status verifikasi tidak valid.",
+    });
+    return;
+  }
+
+  const actor = sessionUser ?? {
+    id: "usr-reviewer-token",
+    email: "reviewer@geochain.local",
+    name: "Reviewer Token Pusdalops",
+    role: "verifier" as const,
+    agency: "Pusdalops BPBD",
+  };
+
+  const updated = updateRoadReportVerification({
+    ...parsed.data,
+    actor,
+  });
+
+  if (!updated) {
+    res.status(404).json({
+      success: false,
+      data: null,
+      error: "Laporan tidak ditemukan.",
+    });
+    return;
+  }
+
+  res.json({ success: true, data: updated });
+});
+
 // GeoRoute Emergency Routing
 apiRouter.post("/routing", async (req: Request, res: Response) => {
   const parsed = routeRequestSchema.safeParse(req.body);
