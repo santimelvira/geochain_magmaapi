@@ -17,6 +17,14 @@
 - **Antarmuka Dasar Web (`frontend/`):**
   - Landing page beranda (`/`), halaman login khusus petugas & verifikator (`/login`), navigasi terpadu, `<AttributionBanner />` (`"MAGMA Indonesia, PVMBG"`, timestamp, disclaimer), komponen peta Leaflet `GeoChainMap` dengan legenda dan pembeda visual rute (`recommended_fastest` hijau solid, `alternative_clear` biru garis, `affected_damaged` merah titik + simbol `✕`), serta halaman `/dashboard`, `/map`, `/hazards`, `/georoute`, `/geotrust/report`, `/verification`, dan `/settings`.
 
+### Pintu Masuk Publik & Proteksi Halaman
+- Landing `/` menyajikan pengenalan produk, fitur, alur kerja, pengguna sasaran, manfaat yang dituju, sumber data, tim, dan disclaimer. Ilustrasi peta publik bukan data operasional.
+- Bagian fitur landing menampilkan empat kapabilitas dalam panel responsif.
+- Landing page memiliki indikator section vertikal tetap di sisi kanan; status aktif diobservasi dengan `IntersectionObserver`, tiap titik menavigasi ke section ber-ID stabil, dan indikator disembunyikan pada viewport sangat sempit.
+- Login `/login` menggunakan endpoint backend yang sudah ada dan HTTP-only signed session cookie; tidak ada kredensial frontend.
+- `src/proxy.ts` memvalidasi sesi melalui `GET /api/auth/login`, membatasi halaman selain `/` dan `/login`, dan mengarahkan pengguna yang belum masuk ke `/login`. Login berhasil mengarahkan ke `/dashboard`.
+- Kontrak autentikasi backend tidak diubah. Endpoint API tetap wajib menegakkan autentikasi/perannya sendiri.
+
 ### Pengembangan Lanjutan Tim (Hari 2–3)
 - **MELPI (`frontend/`):** Penyempurnaan UX halaman, filter/detail interaktif, indikator visual peta, dan responsivitas mobile.
 - **ADNAN (`backend/`):** Integrasi database persisten (Supabase PostgreSQL bila dipilih), penguatan logging/error handling, dan konfigurasi `ORS_API_KEY` produksi.

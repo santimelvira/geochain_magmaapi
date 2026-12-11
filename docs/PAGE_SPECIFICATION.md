@@ -2,14 +2,15 @@
 
 Dokumen ini menjadi acuan halaman aplikasi GEOCHAIN bagi tim frontend, backend, dan GIS. Dokumen dibuat berdasarkan spesifikasi produk dan scaffold repository saat ini.
 
-> **Status implementasi:** Seluruh halaman, komponen, dan interaksi dalam dokumen ini berstatus **Planned**. Repository belum memiliki source code aplikasi maupun integrasi yang dapat dijalankan.
+> **Cakupan halaman:** Dokumen ini menetapkan enam halaman operasional. Landing page publik (`/`) dan login (`/login`) adalah pintu masuk aplikasi, bukan halaman operasional tambahan. Status implementasi aktual dicatat di [status-proyek.md](status-proyek.md).
 
-> **Batasan scaffold:** Struktur folder saat ini memuat direktori `hazards`, `verification`, dan `geotrust/report`, tetapi spesifikasi produk ini menetapkan hanya enam halaman utama. Jangan membuat Hazard Monitor atau Verification Center sebagai halaman/menu tersendiri. Informasi bencana ditampilkan pada Dashboard dan Disaster Map; pemeriksaan laporan dilakukan di GeoTrust. Rute `/infrastructure` perlu diselaraskan dengan scaffold saat implementasi, tanpa menambahkan halaman lain.
+> **Batasan halaman operasional:** Jangan menambahkan Hazard Monitor atau Verification Center sebagai halaman/menu operasional tersendiri. Informasi bencana ditampilkan pada Dashboard dan Disaster Map; pemeriksaan laporan dilakukan di GeoTrust. Rute `/infrastructure` termasuk enam halaman operasional yang ditetapkan.
 
 ## Daftar Isi
 
 - [Gambaran Produk](#gambaran-produk)
 - [Prinsip Umum Halaman](#prinsip-umum-halaman)
+- [Pintu Masuk Publik dan Autentikasi](#pintu-masuk-publik-dan-autentikasi)
 - [Spesifikasi Halaman](#spesifikasi-halaman)
   - [Dashboard / Command Center](#1-dashboard--command-center)
   - [Disaster Map](#2-disaster-map)
@@ -43,6 +44,23 @@ Target pengguna meliputi BNPB/BPBD, pemadam kebakaran, tim SAR, ambulans dan lay
 - Jangan menyatakan rute 100% aman atau membuat geometri rute palsu ketika layanan routing gagal.
 - Sediakan state loading, kosong, dan error untuk data yang bergantung pada layanan eksternal.
 - Gunakan layout responsif; peta, informasi rute, status, dan tindakan harus tetap terbaca.
+
+## Pintu Masuk Publik dan Autentikasi
+
+Landing page dan login dapat diakses tanpa sesi. Halaman operasional memerlukan sesi petugas yang valid.
+
+| Route | Akses | Perilaku |
+|---|---|---|
+| `/` | Publik | Landing page GEOCHAIN; aksi login menuju `/login`, sedangkan aksi jelajah menuju bagian fitur publik. |
+| `/login` | Publik | Form autentikasi menggunakan kontrak backend `GET/POST/DELETE /api/auth/login` dan HTTP-only signed session cookie. |
+| Halaman operasional | Sesi valid | Permintaan tanpa sesi dialihkan ke `/login`; setelah login, pengguna diarahkan ke `/dashboard`. |
+| `/login` dengan sesi valid | Sesi valid | Dialihkan ke `/dashboard`. |
+
+Pemeriksaan akses halaman harus memvalidasi sesi terhadap endpoint backend yang ada. Jangan mengubah format cookie, JWT/sesi, kredensial, atau kontrak endpoint tanpa koordinasi dan persetujuan pemilik backend (Adnan). Proteksi halaman tidak menggantikan pemeriksaan autentikasi dan peran pada endpoint backend.
+
+Landing page menjelaskan GEOCHAIN, empat kapabilitas inti, alur kerja, pengguna sasaran, manfaat yang dituju, sumber data, tim, dan keterbatasan. Visual peta pemasaran harus ditandai sebagai ilustrasi, bukan data kejadian aktual. Jangan menampilkan angka operasional seolah-olah data aktual pada halaman publik.
+
+Bagian kapabilitas menampilkan empat fitur dalam panel responsif. Navigasi section landing menampilkan indikator vertikal berbentuk titik tetap di sisi kanan viewport pada layar yang cukup lebar. Titik mengikuti section aktif, dapat diklik untuk scroll ke ID section terkait, dan disembunyikan pada viewport sangat sempit agar tidak mengganggu konten. Transisi indikator menghormati `prefers-reduced-motion`.
 
 ## Spesifikasi Halaman
 
@@ -303,7 +321,7 @@ SYSTEM
 └── Settings           /settings
 ```
 
-Informasi kejadian bencana disajikan melalui Dashboard dan Disaster Map. Laporan serta pemeriksaannya dikelola melalui GeoTrust Reports.
+Sebelum navigasi operasional, alur publik adalah `/` → `/login` → `/dashboard`. Landing page tidak menautkan pengguna tanpa sesi langsung ke halaman operasional. Informasi kejadian bencana disajikan melalui Dashboard dan Disaster Map. Laporan serta pemeriksaannya dikelola melalui GeoTrust Reports.
 
 ## Alur Data Antarhalaman
 

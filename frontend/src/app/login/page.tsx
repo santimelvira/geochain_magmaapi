@@ -18,7 +18,7 @@ import type { SessionUser } from "@/types";
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/dashboard";
+  const authUnavailable = searchParams.get("authError") === "unavailable";
 
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
   const [checking, setChecking] = useState(true);
@@ -30,9 +30,15 @@ function LoginContent() {
 
   useEffect(() => {
     fetch("/api/auth/login", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Session check failed");
+        return r.json();
+      })
       .then((json: { data?: { user?: SessionUser | null } }) => {
         setCurrentUser(json.data?.user ?? null);
+      })
+      .catch(() => {
+        setError("Tidak dapat memeriksa sesi. Pastikan server autentikasi GEOCHAIN tersedia.");
       })
       .finally(() => setChecking(false));
   }, []);
@@ -52,12 +58,11 @@ function LoginContent() {
         error?: string;
         data?: { user: SessionUser };
       };
-      if (!res.ok || !json.success) {
+      if (!res.ok || !json.success || !json.data?.user) {
         setError(json.error || "Autentikasi gagal. Periksa kembali email dan kata sandi.");
       } else {
-        setCurrentUser(json.data?.user ?? null);
-        const safeTarget = nextPath.startsWith("/") ? nextPath : "/dashboard";
-        router.push(safeTarget);
+        setCurrentUser(json.data.user);
+        router.replace("/dashboard");
         router.refresh();
       }
     } catch {
@@ -86,9 +91,8 @@ function LoginContent() {
             Portal Petugas Lapangan &amp; Verifikator Pusdalops
           </h1>
           <p className="text-xs leading-relaxed text-slate-300">
-            Pemantauan peta bencana, Hazard Monitor, dan perencanaan rute dapat diakses langsung
-            tanpa login. Autentikasi diwajibkan khusus untuk fungsi pelaporan dan verifikasi
-            kondisi jalan.
+            Masuk untuk mengakses dashboard operasional dan informasi geografis GEOCHAIN. Sesi
+            petugas diverifikasi oleh backend dan disimpan sebagai cookie HTTP-only.
           </p>
 
           <div className="space-y-3 pt-2 text-xs">
@@ -222,9 +226,10 @@ function LoginContent() {
                   </div>
                 </div>
 
-                {error && (
+                {(error || authUnavailable) && (
                   <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
-                    {error}
+                    {error ??
+                      "Server autentikasi sedang tidak tersedia. Coba lagi setelah layanan pulih."}
                   </div>
                 )}
 
@@ -252,12 +257,39 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="py-12 text-center text-xs text-slate-500">Memuat halaman login...</div>
-      }
-    >
-      <LoginContent />
-    </Suspense>
+    <div className="min-h-screen bg-[#F5F7FB] text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-3" aria-label="GEOCHAIN, beranda">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#101D35] text-white">
+              <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block text-sm font-extrabold tracking-[0.12em] text-[#101D35]">
+                GEOCHAIN
+              </span>
+              <span className="block text-[10px] font-medium text-slate-500">
+                EMERGENCY ACCESS INTELLIGENCE
+              </span>
+            </span>
+          </Link>
+          <Link href="/" className="text-sm font-semibold text-slate-600 hover:text-blue-700">
+            Kembali ke beranda
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto min-h-[calc(100vh-9rem)] max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+        <Suspense
+          fallback={
+            <div className="py-12 text-center text-xs text-slate-500">Memuat halaman login...</div>
+          }
+        >
+          <LoginContent />
+        </Suspense>
+      </main>
+      <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-xs text-slate-500">
+        GEOCHAIN · Sistem pendukung keputusan, bukan pengganti arahan resmi petugas.
+      </footer>
+    </div>
   );
 }

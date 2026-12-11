@@ -33,7 +33,8 @@ geochain_magmaapi/
     ├── package.json
     ├── tsconfig.json
     └── src/
-        ├── app/                    # Halaman UI (/dashboard, /map, /hazards, /georoute, /geotrust/report, /verification, /settings)
+        ├── app/                    # Landing publik (/), login (/login), dan halaman UI operasional
+        ├── proxy.ts                # Validasi sesi backend dan redirect halaman operasional
         ├── components/             # Layout, AttributionBanner, & GeoChainMap (Leaflet)
         ├── constants/              # Konstanta tampilan & atribusi
         └── types/                  # Kontrak TypeScript antarmuka (sinkron dengan backend)
