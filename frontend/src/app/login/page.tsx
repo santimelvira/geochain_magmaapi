@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
+import { FormSkeleton, LoginSkeleton } from "@/components/shared/Skeletons";
 import type { SessionUser } from "@/types";
 
 function LoginContent() {
@@ -82,8 +83,8 @@ function LoginContent() {
     <div className="mx-auto max-w-4xl py-4">
       <div className="grid gap-6 lg:grid-cols-5">
         {/* Info Peran Stakeholder */}
-        <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-950 p-6 text-white lg:col-span-2">
-          <div className="inline-flex items-center gap-2 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-400">
+        <div className="space-y-4 rounded-2xl border border-blue-900 bg-gradient-to-br from-[#101D35] via-[#172B4D] to-[#1D4F91] p-6 text-white shadow-xl shadow-blue-900/10 lg:col-span-2">
+          <div className="inline-flex items-center gap-2 rounded-lg bg-blue-400/15 px-2.5 py-1 text-xs font-semibold text-blue-200">
             <Lock className="h-3.5 w-3.5" />
             Akses Terautentikasi RBAC
           </div>
@@ -96,23 +97,23 @@ function LoginContent() {
           </p>
 
           <div className="space-y-3 pt-2 text-xs">
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+            <div className="rounded-xl border border-white/10 bg-white/[0.06] p-3.5">
               <div className="flex items-center gap-2 font-bold text-blue-300">
                 <ShieldAlert className="h-4 w-4" />
                 Peran 1: Petugas Lapangan
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-[11px] leading-5 text-slate-300">
                 Mencatat hambatan akses jalan, jembatan rusak, longsoran, atau timbunan abu beserta
                 radius terdampak (status awal: <em>Pending</em>).
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5">
+            <div className="rounded-xl border border-white/10 bg-white/[0.06] p-3.5">
               <div className="flex items-center gap-2 font-bold text-emerald-300">
                 <ShieldCheck className="h-4 w-4" />
                 Peran 2: Verifikator Pusdalops
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-[11px] leading-5 text-slate-300">
                 Meninjau laporan masuk dan menetapkan status <em>Verified</em> agar sistem GeoRoute
                 mengalihkan armada dari jalan rusak.
               </p>
@@ -121,10 +122,11 @@ function LoginContent() {
         </div>
 
         {/* Kartu Form Login */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 lg:col-span-3">
+        <div className="rounded-2xl border border-blue-100 bg-white p-6 shadow-lg shadow-blue-900/5 sm:p-8 lg:col-span-3">
           {checking ? (
-            <div className="py-12 text-center text-xs text-slate-500">
-              Memeriksa sesi autentikasi...
+            <div role="status" aria-label="Memeriksa sesi autentikasi" aria-busy="true">
+              <span className="sr-only">Memeriksa sesi autentikasi</span>
+              <FormSkeleton fields={2} />
             </div>
           ) : currentUser ? (
             <div className="space-y-4">
@@ -236,7 +238,7 @@ function LoginContent() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-60"
                 >
                   <LogIn className="h-4 w-4" />
                   {loading ? "Memverifikasi Kredensial..." : "Masuk ke GEOCHAIN"}
@@ -257,8 +259,8 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-[#F5F7FB] text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-gradient-to-b from-[#EAF3FF] via-[#F5F8FC] to-white text-slate-900">
+      <header className="border-b border-blue-100 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-3" aria-label="GEOCHAIN, beranda">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#101D35] text-white">
@@ -280,9 +282,7 @@ export default function LoginPage() {
       </header>
       <main className="mx-auto min-h-[calc(100vh-9rem)] max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
         <Suspense
-          fallback={
-            <div className="py-12 text-center text-xs text-slate-500">Memuat halaman login...</div>
-          }
+          fallback={<LoginSkeleton />}
         >
           <LoginContent />
         </Suspense>

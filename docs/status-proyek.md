@@ -16,9 +16,10 @@
   - Proxy server-side untuk `/api/magma`, `/api/magma/location` (KRB resmi PVMBG), `/api/osm`, `/api/routing` (ORS/OSRM), `/api/reports` (wajib login petugas), `/api/verification` (wajib login verifikator), dan `/api/auth/login` (HTTP-only signed session cookie).
 - **Antarmuka Dasar Web (`frontend/`):**
   - Landing page beranda (`/`), halaman login khusus petugas & verifikator (`/login`), navigasi terpadu, `<AttributionBanner />` (`"MAGMA Indonesia, PVMBG"`, timestamp, disclaimer), komponen peta Leaflet `GeoChainMap` dengan legenda dan pembeda visual rute (`recommended_fastest` hijau solid, `alternative_clear` biru garis, `affected_damaged` merah titik + simbol `✕`), serta halaman `/dashboard`, `/map`, `/hazards`, `/georoute`, `/geotrust/report`, `/verification`, dan `/settings`.
+  - Halaman operasional memakai shared horizontal top navbar dengan status rute aktif, menu responsif, akses Settings dan GeoTrust, profil sesi, serta logout; konten utama menggunakan lebar viewport yang tersedia.
 
 ### Pintu Masuk Publik & Proteksi Halaman
-- Landing `/` menyajikan pengenalan produk, fitur, alur kerja, pengguna sasaran, manfaat yang dituju, sumber data, tim, dan disclaimer. Ilustrasi peta publik bukan data operasional.
+- Landing `/` memakai navbar publik responsif, hero peta konseptual, kartu empat kapabilitas, alur kerja visual, pengguna sasaran, dampak, CTA, sumber data, tim, dan disclaimer. Ilustrasi peta publik bukan data operasional; tidak ditampilkan statistik atau kejadian langsung rekaan.
 - Bagian fitur landing menampilkan empat kapabilitas dalam panel responsif.
 - Landing page memiliki indikator section vertikal tetap di sisi kanan; status aktif diobservasi dengan `IntersectionObserver`, tiap titik menavigasi ke section ber-ID stabil, dan indikator disembunyikan pada viewport sangat sempit.
 - Login `/login` menggunakan endpoint backend yang sudah ada dan HTTP-only signed session cookie; tidak ada kredensial frontend.

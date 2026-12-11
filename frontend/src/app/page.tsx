@@ -1,37 +1,39 @@
 import Link from "next/link";
 import {
-  Activity,
   ArrowDown,
   ArrowRight,
   Building2,
   Check,
   Compass,
+  Flame,
+  HeartPulse,
   Map,
   Navigation,
   Radio,
   ShieldCheck,
-  Siren,
+  UsersRound,
 } from "lucide-react";
 import { LandingSectionIndicator } from "@/components/landing/LandingSectionIndicator";
+import { LandingNavbar } from "@/components/landing/LandingNavbar";
 
 const features = [
   {
     number: "01",
-    icon: Activity,
-    title: "Pemantauan Bencana",
+    icon: Map,
+    title: "Disaster Map",
     description:
-      "Satukan informasi kejadian geologi dari sumber resmi dengan konteks geografis dan atribusi yang jelas.",
-    color: "text-orange-600",
-    surface: "bg-orange-50",
+      "Tinjau informasi kejadian dari sumber resmi bersama konteks geografis dan atribusi yang jelas.",
+    color: "text-blue-700",
+    surface: "bg-blue-50",
   },
   {
     number: "02",
-    icon: Building2,
-    title: "Pemetaan Infrastruktur",
+    icon: Navigation,
+    title: "GeoRoute",
     description:
-      "Temukan fasilitas publik yang relevan untuk mendukung respons dan perencanaan distribusi bantuan.",
-    color: "text-violet-700",
-    surface: "bg-violet-50",
+      "Tinjau rute dan alternatif yang tersedia, beserta peringatan akses dan dasar rekomendasinya.",
+    color: "text-indigo-700",
+    surface: "bg-indigo-50",
   },
   {
     number: "03",
@@ -44,12 +46,12 @@ const features = [
   },
   {
     number: "04",
-    icon: Navigation,
-    title: "GeoRoute",
+    icon: Building2,
+    title: "Infrastructure Mapping",
     description:
-      "Tinjau rute dan alternatif yang tersedia, beserta peringatan akses dan dasar rekomendasinya.",
-    color: "text-blue-700",
-    surface: "bg-blue-50",
+      "Temukan fasilitas publik yang relevan untuk mendukung respons dan perencanaan distribusi bantuan.",
+    color: "text-violet-700",
+    surface: "bg-violet-50",
   },
 ];
 
@@ -76,112 +78,102 @@ const workflow = [
   },
 ];
 
+const awarenessLayers = [
+  { icon: Map, title: "Informasi kejadian", detail: "Sumber dan waktu data" },
+  { icon: Navigation, title: "Konteks akses", detail: "Rute dan kondisi yang diketahui" },
+  { icon: ShieldCheck, title: "Status laporan", detail: "Pembedaan laporan dan verifikasi" },
+  { icon: Building2, title: "Fasilitas publik", detail: "Infrastruktur yang relevan" },
+];
+
 const audiences = [
-  "BNPB / BPBD",
-  "Pemadam kebakaran",
-  "Tim SAR",
-  "Ambulans & layanan medis",
-  "Instansi tanggap darurat",
+  {
+    icon: Building2,
+    title: "BNPB / BPBD",
+    description: "Koordinasi situasi dan akses wilayah",
+  },
+  {
+    icon: Flame,
+    title: "Fire & Rescue",
+    description: "Informasi geografis untuk tim pemadam",
+  },
+  {
+    icon: Radio,
+    title: "Tim SAR",
+    description: "Konteks lokasi untuk operasi pencarian",
+  },
+  {
+    icon: HeartPulse,
+    title: "Ambulans & medis",
+    description: "Pertimbangan akses menuju layanan darurat",
+  },
+  {
+    icon: UsersRound,
+    title: "Instansi tanggap darurat",
+    description: "Kolaborasi berdasarkan informasi yang tersedia",
+  },
 ];
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F5F7FB] text-slate-900">
-      <header className="relative z-10 border-b border-slate-200/80 bg-white/95">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-3" aria-label="GEOCHAIN, beranda">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#101D35] text-white shadow-sm">
-              <Compass className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <span>
-              <span className="block text-sm font-extrabold tracking-[0.14em] text-[#101D35]">
-                GEOCHAIN
-              </span>
-              <span className="block text-[9px] font-semibold tracking-[0.12em] text-slate-500">
-                EMERGENCY ACCESS INTELLIGENCE
-              </span>
-            </span>
-          </Link>
-          <nav aria-label="Navigasi landing page" className="hidden items-center gap-7 md:flex">
-            <a href="#tentang" className="text-sm font-medium text-slate-600 hover:text-blue-700">
-              Tentang
-            </a>
-            <a href="#fitur" className="text-sm font-medium text-slate-600 hover:text-blue-700">
-              Fitur
-            </a>
-            <a href="#alur-kerja" className="text-sm font-medium text-slate-600 hover:text-blue-700">
-              Alur kerja
-            </a>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-            >
-              Login Petugas <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </nav>
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2.5 text-sm font-semibold text-white md:hidden"
-          >
-            Login <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
-      </header>
+    <div className="min-h-screen overflow-x-clip bg-[#F5F8FC] text-slate-900">
+      <LandingNavbar />
 
       <main>
-        <section id="hero" data-scroll-section className="relative isolate bg-gradient-to-b from-[#F5F7FB] via-[#F8FAFD] to-white">
-          <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-            <div className="absolute -right-36 -top-56 h-[36rem] w-[36rem] rounded-full bg-blue-100/70 blur-3xl" />
-            <div className="absolute -bottom-48 left-[-10rem] h-[28rem] w-[28rem] rounded-full bg-cyan-100/60 blur-3xl" />
+        <section id="hero" data-scroll-section className="landing-hero relative isolate overflow-hidden bg-gradient-to-br from-[#101D35] via-[#174783] to-[#2563EB] text-white">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+            <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,.5)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.5)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:linear-gradient(to_right,black,transparent_85%)]" />
           </div>
-          <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-24">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-blue-900 shadow-sm">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-                PLATFORM GIS PENDUKUNG TANGGAP DARURAT
+          <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.92fr_1.08fr] lg:px-8 lg:py-24">
+            <div className="relative z-10 max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.13em] text-blue-100 backdrop-blur-sm">
+                <span className="h-2 w-2 rounded-full bg-emerald-300" aria-hidden="true" />
+                From Hazard Intelligence to Emergency Action
               </div>
-              <h1 className="mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight text-[#101D35] sm:text-5xl lg:text-[3.6rem]">
-                From Hazard Intelligence to{" "}
-                <span className="text-blue-700">Emergency Action.</span>
+              <h1 className="mt-6 text-[2.55rem] font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.8rem]">
+                See the Risk.
+                <br />
+                Understand the Impact.
+                <br />
+                <span className="text-blue-200">Plan the Response.</span>
               </h1>
-              <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
-                GEOCHAIN membantu petugas memahami informasi bencana, kondisi akses, dan
-                infrastruktur dalam konteks geografis—agar keputusan respons dapat dibuat dengan
-                informasi yang lebih terpadu.
+              <p className="mt-6 max-w-xl text-base leading-7 text-blue-50/90 sm:text-lg sm:leading-8">
+                GEOCHAIN menghubungkan informasi bencana, konteks geografis, laporan kondisi
+                jalan, dan intelijen rute untuk mendukung keputusan tanggap darurat yang lebih
+                terinformasi.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link
-                  href="/login"
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-900/15 transition hover:-translate-y-0.5 hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                  href="#tentang"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#101D35] shadow-lg shadow-slate-950/15 transition hover:-translate-y-0.5 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                  Login ke GEOCHAIN <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Explore GEOCHAIN <ArrowDown className="h-4 w-4" aria-hidden="true" />
                 </Link>
-                <a
-                  href="#fitur"
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-[#101D35] transition hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                  Jelajahi platform <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                </a>
+                  Login Petugas <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
               </div>
-              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-500">
+              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-blue-100">
                 <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                   Sumber data transparan
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                   Status laporan dibedakan
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                   Dirancang untuk petugas
                 </span>
               </div>
             </div>
 
-            <div className="relative mx-auto w-full max-w-[560px]">
-              <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-blue-200/60 to-cyan-100/40 blur-xl" />
-              <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl shadow-slate-900/10 sm:p-4">
+            <div className="relative mx-auto w-full max-w-[620px] lg:pl-3">
+              <div className="absolute -inset-5 rounded-[2rem] bg-cyan-200/20 blur-2xl" />
+              <div className="relative overflow-hidden rounded-[1.75rem] border border-white/60 bg-white p-3 shadow-2xl shadow-slate-950/25 sm:p-4">
                 <div className="flex items-center justify-between border-b border-slate-100 px-2 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#101D35] text-white">
@@ -196,7 +188,7 @@ export default function LandingPage() {
                     Ilustrasi
                   </span>
                 </div>
-                <div className="relative mt-3 overflow-hidden rounded-xl border border-slate-200 bg-[#e8f0ed]">
+                <div className="relative mt-3 overflow-hidden rounded-2xl border border-blue-100 bg-[#e8f0ed]">
                   <svg
                     viewBox="0 0 640 410"
                     role="img"
@@ -226,7 +218,7 @@ export default function LandingPage() {
                     <path d="M133 237 C173 203 216 181 267 183" fill="none" stroke="#10b981" strokeWidth="7" strokeLinecap="round" />
                     <circle cx="128" cy="241" r="13" fill="#101d35" stroke="white" strokeWidth="5" />
                     <circle cx="481" cy="203" r="16" fill="#2563eb" stroke="white" strokeWidth="6" />
-                    <circle cx="360" cy="112" r="12" fill="#f97316" stroke="white" strokeWidth="5" />
+                    <circle className="map-marker-float" cx="360" cy="112" r="12" fill="#f97316" stroke="white" strokeWidth="5" />
                     <circle cx="314" cy="283" r="10" fill="#10b981" stroke="white" strokeWidth="5" />
                     <g fill="#64748b" fontFamily="system-ui, sans-serif" fontSize="12" fontWeight="600">
                       <text x="76" y="215">Posko respons</text>
@@ -250,7 +242,7 @@ export default function LandingPage() {
                   Visual ini hanya ilustrasi produk, bukan peta operasional atau data kejadian aktual.
                 </p>
               </div>
-              <div className="absolute -left-5 top-24 hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-lg sm:flex">
+              <div className="absolute -left-4 top-20 hidden items-center gap-2 rounded-xl border border-white/70 bg-white px-3 py-2.5 shadow-xl sm:flex">
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
                   <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -263,64 +255,112 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="tentang" data-scroll-section className="scroll-mt-20 bg-white px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.75fr_1.25fr] lg:gap-20">
+        <section id="tentang" data-scroll-section className="landing-awareness-section scroll-mt-20 px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:gap-16">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Mengapa GEOCHAIN</p>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Geographic awareness</p>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
                 Informasi terpadu untuk keputusan di lapangan.
               </h2>
-            </div>
-            <div className="space-y-5 text-base leading-7 text-slate-600">
-              <p>
+              <p className="mt-5 text-base leading-7 text-slate-600">
                 Saat bencana, informasi kejadian, kondisi akses jalan, dan lokasi fasilitas sering
                 berasal dari sumber yang berbeda. Laporan lapangan juga dapat belum lengkap atau
                 belum diverifikasi. Petugas membutuhkan gambaran yang membantu memahami konteks,
                 bukan klaim kepastian yang tidak didukung data.
               </p>
-              <p>
-                GEOCHAIN dirancang sebagai platform <strong className="text-slate-900">emergency route intelligence</strong>:
-                menyajikan data geografis, laporan kondisi akses, dan informasi rute dalam satu
-                alur. Status serta sumber data ditampilkan agar pengguna dapat menilai informasi
-                sebelum mengambil keputusan.
+              <p className="mt-4 text-base leading-7 text-slate-600">
+                GEOCHAIN menyajikan data geografis, laporan kondisi akses, dan informasi rute dalam
+                satu alur. Status serta sumber data ditampilkan agar pengguna dapat menilai
+                informasi sebelum mengambil keputusan.
               </p>
+              <a
+                href="#fitur"
+                className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-blue-700 transition hover:gap-3 hover:text-blue-900"
+              >
+                Kenali kapabilitas GEOCHAIN <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </div>
+
+            <div className="relative overflow-hidden rounded-[1.75rem] border border-blue-100 bg-gradient-to-br from-[#EAF3FF] via-white to-[#F5F8FC] p-5 shadow-lg shadow-blue-900/5 sm:p-8">
+              <div className="relative">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-blue-700">
+                      Geographic intelligence
+                    </p>
+                    <h3 className="mt-2 text-xl font-extrabold text-[#101D35] sm:text-2xl">
+                      Baca konteks, bukan hanya titik.
+                    </h3>
+                  </div>
+                  <span className="rounded-full border border-blue-200 bg-white/80 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-blue-800">
+                    Konseptual
+                  </span>
+                </div>
+                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                  {awarenessLayers.map(({ icon: Icon, title, detail }) => (
+                    <div
+                      key={title}
+                      className="flex items-start gap-3 rounded-xl border border-white bg-white/85 p-4 shadow-sm"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span>
+                        <span className="block text-sm font-bold text-slate-900">{title}</span>
+                        <span className="mt-1 block text-xs leading-5 text-slate-500">{detail}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-4 text-[11px] leading-5 text-slate-500">
+                  Ilustrasi kemampuan platform, bukan indikator kejadian aktif atau feed langsung.
+                </p>
+              </div>
             </div>
           </div>
         </section>
 
-        <section id="fitur" data-scroll-section className="scroll-mt-20 bg-gradient-to-b from-white via-[#F8FAFD] to-[#F1F5FA] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <section id="fitur" data-scroll-section className="scroll-mt-20 bg-gradient-to-b from-white via-[#F8FAFD] to-[#EAF3FF] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="mx-auto max-w-7xl">
-            <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Kapabilitas inti</p>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
-                Dari pemantauan hingga pertimbangan rute.
-              </h2>
-              <p className="mt-4 text-base leading-7 text-slate-600">
+            <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+              <div className="max-w-2xl">
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Core capabilities</p>
+                <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
+                  Four capabilities. One clearer picture.
+                </h2>
+              </div>
+              <p className="max-w-lg text-sm leading-6 text-slate-600 md:pb-1">
                 Komponen GEOCHAIN menghubungkan konteks kebencanaan dengan kebutuhan akses dan
                 infrastruktur respons darurat.
               </p>
             </div>
-            <div className="mt-10 grid gap-5 md:grid-cols-2 lg:gap-6">
+            <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {features.map(({ number, icon: Icon, title, description, color, surface }) => (
                 <article
                   key={number}
                   id={`landing-feature-${number}`}
-                  className="scroll-mt-24 rounded-2xl border border-slate-200/80 bg-white/80 p-6 sm:p-8"
+                  className="group scroll-mt-24 rounded-2xl border border-white bg-white p-5 shadow-sm shadow-blue-900/5 transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-900/10 sm:p-6"
                 >
                   <div className="flex items-center gap-4">
-                    <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${surface} ${color}`}>
-                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${surface} ${color} transition-transform duration-200 group-hover:scale-105`}>
+                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                     </span>
-                    <span className="text-xs font-bold tracking-[0.2em] text-blue-700">
-                      FEATURE {number}
+                    <span className="text-[11px] font-extrabold tracking-[0.18em] text-blue-700">
+                      CAPABILITY {number}
                     </span>
                   </div>
-                  <h3 className="mt-5 text-2xl font-extrabold tracking-tight text-[#101D35] sm:text-3xl">
+                  <h3 className="mt-6 text-xl font-extrabold tracking-tight text-[#101D35]">
                     {title}
                   </h3>
-                  <p className="mt-3 max-w-lg text-base leading-7 text-slate-600">
+                  <p className="mt-3 min-h-[5rem] text-sm leading-6 text-slate-600">
                     {description}
                   </p>
+                  <a
+                    href="#alur-kerja"
+                    className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 transition-all group-hover:gap-2.5 hover:text-blue-900"
+                  >
+                    Explore capability <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
                 </article>
               ))}
             </div>
@@ -343,16 +383,16 @@ export default function LandingPage() {
                 menggantikan arahan komando.
               </p>
             </div>
-            <ol className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <ol className="workflow-step-list relative mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {workflow.map(({ icon: Icon, title, text }, index) => (
-                <li key={title} className="relative rounded-2xl border border-slate-200 bg-white p-5">
+                <li key={title} className="group relative z-10 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm shadow-blue-900/5 transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg sm:p-6">
                   <div className="flex items-center justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#101D35] text-white">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-700 group-hover:text-white">
+                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                     </span>
-                    <span className="text-sm font-extrabold text-blue-700">0{index + 1}</span>
+                    <span className="text-xs font-extrabold tracking-[0.16em] text-blue-700">STEP 0{index + 1}</span>
                   </div>
-                  <h3 className="mt-5 text-sm font-bold text-slate-900">{title}</h3>
+                  <h3 className="mt-5 text-base font-bold text-[#101D35]">{title}</h3>
                   <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
                 </li>
               ))}
@@ -373,25 +413,28 @@ export default function LandingPage() {
               </p>
             </div>
             <ul className="grid gap-3 sm:grid-cols-2">
-              {audiences.map((audience) => (
-                <li key={audience} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/15 text-blue-300">
-                    <Siren className="h-4 w-4" aria-hidden="true" />
+              {audiences.map(({ icon: Icon, title, description }) => (
+                <li key={title} className="group flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-4 transition hover:border-blue-300/50 hover:bg-white/10">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-400/15 text-blue-200 transition-colors group-hover:bg-blue-400/25">
+                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                   </span>
-                  <span className="text-sm font-semibold text-white">{audience}</span>
+                  <span>
+                    <span className="block text-sm font-bold text-white">{title}</span>
+                    <span className="mt-1 block text-xs leading-5 text-slate-300">{description}</span>
+                  </span>
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        <section id="dampak" data-scroll-section className="bg-gradient-to-b from-white via-[#F8FAFD] to-[#F5F7FB] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <section id="dampak" data-scroll-section className="bg-gradient-to-b from-white via-[#F8FAFD] to-[#EAF3FF] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="mx-auto max-w-7xl">
-            <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Dampak yang dituju</p>
+            <div className="grid gap-8 lg:grid-cols-[0.72fr_1.28fr] lg:items-end lg:gap-12">
+              <div className="max-w-xl">
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Impact through better context</p>
                 <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
-                  Membantu respons yang lebih terinformasi.
+                  Support a more informed response.
                 </h2>
                 <p className="mt-4 text-base leading-7 text-slate-600">
                   Dengan menyajikan sumber, lokasi, dan status informasi secara berdampingan,
@@ -400,56 +443,61 @@ export default function LandingPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
-                  ["01", "Kesadaran situasi", "Konteks kejadian dan wilayah lebih mudah ditinjau bersama."],
-                  ["02", "Penilaian akses", "Laporan kondisi jalan terlihat dengan status verifikasinya."],
-                  ["03", "Keputusan berbasis konteks", "Informasi rute dan fasilitas mendukung pertimbangan petugas."],
+                  ["01", "Situational awareness", "Konteks kejadian dan wilayah lebih mudah ditinjau bersama."],
+                  ["02", "Road-access assessment", "Laporan kondisi jalan terlihat dengan status verifikasinya."],
+                  ["03", "Route planning context", "Informasi rute dan fasilitas mendukung pertimbangan petugas."],
                 ].map(([number, title, text]) => (
-                  <article key={number} className="rounded-2xl border border-slate-200 bg-white p-5">
-                    <span className="text-xs font-extrabold tracking-widest text-blue-700">{number}</span>
-                    <h3 className="mt-4 text-sm font-bold text-slate-900">{title}</h3>
+                  <article key={number} className="group rounded-2xl border border-white bg-white p-5 shadow-sm shadow-blue-900/5 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg">
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[11px] font-extrabold tracking-widest text-blue-700">{number}</span>
+                    <h3 className="mt-4 text-sm font-bold text-[#101D35]">{title}</h3>
                     <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
                   </article>
                 ))}
               </div>
             </div>
-            <div className="mt-12 flex flex-col items-start justify-between gap-5 rounded-2xl border border-blue-100 bg-blue-50 p-6 sm:flex-row sm:items-center sm:p-8">
-              <div>
-                <h3 className="text-xl font-extrabold text-[#101D35]">Masuk ke ruang operasional GEOCHAIN</h3>
-                <p className="mt-1 text-sm text-slate-600">Akses dashboard dengan akun petugas yang dikelola server.</p>
+            <div className="relative mt-12 overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-[#101D35] via-[#174783] to-[#2563EB] p-6 text-white shadow-xl shadow-blue-900/15 sm:p-8 lg:p-10">
+              <div className="relative flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+                <div className="max-w-2xl">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-200">GEOCHAIN Operational Platform</p>
+                  <h3 className="mt-2 text-2xl font-extrabold sm:text-3xl">Bring geographic context to the response.</h3>
+                  <p className="mt-2 text-sm leading-6 text-blue-100">
+                    Akses ruang operasional menggunakan akun petugas yang dikelola server.
+                  </p>
+                </div>
+                <Link href="/login" className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#101D35] shadow-md transition hover:-translate-y-0.5 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                  Login Petugas <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
               </div>
-              <Link href="/login" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-800">
-                Login Petugas <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
             </div>
           </div>
         </section>
       </main>
 
-      <footer id="sumber-data" data-scroll-section className="px-4 py-10 sm:px-6 lg:px-8">
+      <footer id="sumber-data" data-scroll-section className="scroll-mt-20 bg-[#101D35] px-4 py-10 text-white sm:px-6 lg:px-8 lg:py-12">
         <div className="mx-auto max-w-7xl">
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]">
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#101D35] text-white">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
                   <Compass className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <span className="text-sm font-extrabold tracking-[0.12em] text-[#101D35]">GEOCHAIN</span>
+                <span className="text-sm font-extrabold tracking-[0.12em] text-white">GEOCHAIN</span>
               </div>
-              <p className="mt-3 max-w-sm text-xs leading-5 text-slate-600">
+              <p className="mt-3 max-w-sm text-xs leading-5 text-slate-300">
                 Geological Hazard &amp; Community Infrastructure Impact Intelligence. Platform
                 pendukung keputusan akses dan respons darurat berbasis konteks geografis.
               </p>
             </div>
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">Sumber data</h3>
-              <p className="mt-3 text-xs leading-5 text-slate-600">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-blue-200">Sumber data</h3>
+              <p className="mt-3 text-xs leading-5 text-slate-300">
                 MAGMA Indonesia / PVMBG dan OpenStreetMap / Overpass jika layanan tersedia.
                 Sumber, lisensi, dan atribusi ditampilkan pada data operasional.
               </p>
             </div>
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">Tim GEOCHAIN</h3>
-              <p className="mt-3 text-xs leading-5 text-slate-600">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-blue-200">Contact &amp; team</h3>
+              <p className="mt-3 text-xs leading-5 text-slate-300">
                 Melpi · Frontend &amp; UI/UX
                 <br />
                 Adnan · Backend &amp; API
@@ -458,7 +506,7 @@ export default function LandingPage() {
               </p>
             </div>
           </div>
-          <div className="mt-8 border-t border-slate-200 pt-5 text-[11px] leading-5 text-slate-500">
+          <div className="mt-8 border-t border-white/15 pt-5 text-[11px] leading-5 text-slate-300">
             <p>
               GEOCHAIN adalah sistem pendukung keputusan, bukan kanal peringatan resmi dan bukan
               pengganti arahan petugas. Kondisi akses perlu diverifikasi; kedekatan terhadap

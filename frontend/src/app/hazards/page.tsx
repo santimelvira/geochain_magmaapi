@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
+import { EmptyState, ErrorState } from "@/components/shared/DataState";
+import { TableSkeleton } from "@/components/shared/Skeletons";
 import { VOLCANO_LEVEL_MAP } from "@/constants/attribution";
 import type { DataAttribution, HazardFeedPayload, NormalizedHazardEvent } from "@/types";
 
@@ -13,18 +15,32 @@ export default function HazardsPage() {
   const [tab, setTab] = useState<TabKey>("volcanoes");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    fetch("/api/magma", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((json) => {
-        if (json.success) {
-          setFeed(json.data);
-          setAttribution(json.attribution);
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError(null);
+    fetch("/api/magma", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const json = await response.json();
+        if (!response.ok || !json.success) {
+          throw new Error(json.error || "Gagal memuat data kebencanaan.");
+        }
+        setFeed(json.data);
+        setAttribution(json.attribution);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLoadError(error instanceof Error ? error.message : "Gagal memuat data kebencanaan.");
         }
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [reloadKey]);
 
   const rows: NormalizedHazardEvent[] = (() => {
     if (!feed) return [];
@@ -91,9 +107,18 @@ export default function HazardsPage() {
       </div>
 
       {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Memuat data kebencanaan dari backend cache MAGMA...
-        </div>
+        <TableSkeleton rows={4} />
+      ) : loadError ? (
+        <ErrorState
+          title="Data kebencanaan tidak tersedia"
+          description={loadError}
+          onRetry={() => setReloadKey((key) => key + 1)}
+        />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          title={query ? "Tidak ada kejadian yang cocok" : "Tidak ada kejadian untuk ditampilkan"}
+          description={query ? "Ubah kata pencarian atau pilih kategori lain." : "Feed MAGMA yang diterima tidak berisi kejadian pada kategori ini."}
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {rows.map((item) => {

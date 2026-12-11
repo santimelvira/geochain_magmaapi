@@ -43,6 +43,7 @@ Target pengguna meliputi BNPB/BPBD, pemadam kebakaran, tim SAR, ambulans dan lay
 - Hanya laporan berstatus **Verified** yang boleh menjadi dasar penghindaran jalan otomatis.
 - Jangan menyatakan rute 100% aman atau membuat geometri rute palsu ketika layanan routing gagal.
 - Sediakan state loading, kosong, dan error untuk data yang bergantung pada layanan eksternal.
+- Gunakan skeleton yang mengikuti layout aktual untuk pemuatan rute dan bagian data yang masih menunggu; pertahankan navbar, konten statis, serta state error/kosong, dan hormati pengaturan reduced motion.
 - Gunakan layout responsif; peta, informasi rute, status, dan tindakan harus tetap terbaca.
 
 ## Pintu Masuk Publik dan Autentikasi
@@ -58,7 +59,7 @@ Landing page dan login dapat diakses tanpa sesi. Halaman operasional memerlukan 
 
 Pemeriksaan akses halaman harus memvalidasi sesi terhadap endpoint backend yang ada. Jangan mengubah format cookie, JWT/sesi, kredensial, atau kontrak endpoint tanpa koordinasi dan persetujuan pemilik backend (Adnan). Proteksi halaman tidak menggantikan pemeriksaan autentikasi dan peran pada endpoint backend.
 
-Landing page menjelaskan GEOCHAIN, empat kapabilitas inti, alur kerja, pengguna sasaran, manfaat yang dituju, sumber data, tim, dan keterbatasan. Visual peta pemasaran harus ditandai sebagai ilustrasi, bukan data kejadian aktual. Jangan menampilkan angka operasional seolah-olah data aktual pada halaman publik.
+Landing page menjelaskan GEOCHAIN, empat kapabilitas inti, alur kerja, pengguna sasaran, manfaat yang dituju, sumber data, tim, dan keterbatasan. Gunakan navbar publik responsif dengan Home, About, Features, How It Works, Contact, dan Login; hero menampilkan ilustrasi geografis konseptual. Visual peta pemasaran harus ditandai sebagai ilustrasi, bukan data kejadian aktual. Jangan menampilkan angka operasional seolah-olah data aktual pada halaman publik. Pertahankan perpaduan section terang dan navy, kartu responsif, transisi gradien di belakang konten, dan jangan gunakan visual orbital besar.
 
 Bagian kapabilitas menampilkan empat fitur dalam panel responsif. Navigasi section landing menampilkan indikator vertikal berbentuk titik tetap di sisi kanan viewport pada layar yang cukup lebar. Titik mengikuti section aktif, dapat diklik untuk scroll ke ID section terkait, dan disembunyikan pada viewport sangat sempit agar tidak mengganggu konten. Transisi indikator menghormati `prefers-reduced-motion`.
 
@@ -287,8 +288,7 @@ Seluruh komponen di bawah berstatus Planned.
 
 | Komponen | Fungsi | Halaman penggunaan |
 |---|---|---|
-| Sidebar Navigation | Navigasi utama sesuai kelompok Overview, Emergency Operations, dan System. | Semua halaman |
-| Top Navigation Bar | Menampilkan konteks aplikasi dan kontrol global yang disepakati. | Semua halaman |
+| Top Navigation Bar | Navigasi horizontal Dashboard, Disaster Map, GeoRoute, GeoTrust, Infrastructure, serta akses Settings, laporan, dan profil. Menu berubah menjadi navigasi ringkas pada layar tablet dan mobile. | Semua halaman operasional |
 | Page Header | Judul halaman dan konteks ringkas. | Semua halaman |
 | Summary Statistic Card | Menampilkan metrik yang bersumber dari data tersedia. | Dashboard |
 | Map Component | Basemap, kontrol peta, dan layer geografis. | Dashboard, Disaster Map, GeoRoute, Infrastructure |
@@ -305,23 +305,18 @@ Seluruh komponen di bawah berstatus Planned.
 
 ## Struktur Navigasi
 
-Gunakan struktur sidebar berikut tanpa menambahkan halaman Hazard Monitor atau Verification Center.
+Gunakan navbar horizontal berikut tanpa menambahkan halaman Hazard Monitor atau Verification Center.
 
 ```text
-OVERVIEW
-├── Dashboard          /dashboard
-└── Disaster Map       /map
-
-EMERGENCY OPERATIONS
-├── GeoRoute           /georoute
-├── GeoTrust Reports   /geotrust
-└── Infrastructure     /infrastructure
-
-SYSTEM
-└── Settings           /settings
+Dashboard       /dashboard
+Disaster Map    /map
+GeoRoute        /georoute
+GeoTrust        /geotrust
+Infrastructure  /infrastructure
+Settings        /settings
 ```
 
-Sebelum navigasi operasional, alur publik adalah `/` → `/login` → `/dashboard`. Landing page tidak menautkan pengguna tanpa sesi langsung ke halaman operasional. Informasi kejadian bencana disajikan melalui Dashboard dan Disaster Map. Laporan serta pemeriksaannya dikelola melalui GeoTrust Reports.
+Navbar digunakan secara konsisten pada seluruh halaman operasional, menandai rute aktif, dan beralih ke menu ringkas pada tablet/mobile. Akses laporan dan Settings tersedia pada area aksi navbar; profil menampilkan pengguna aktif dan aksi logout. Tidak ada panel navigasi sidebar persisten. Sebelum navigasi operasional, alur publik adalah `/` → `/login` → `/dashboard`. Landing page tidak menautkan pengguna tanpa sesi langsung ke halaman operasional. Informasi kejadian bencana disajikan melalui Dashboard dan Disaster Map. Laporan serta pemeriksaannya dikelola melalui GeoTrust.
 
 ## Alur Data Antarhalaman
 
@@ -392,7 +387,7 @@ Jadwal ini adalah target perencanaan, bukan pernyataan bahwa deliverable sudah t
 
 | Hari | Fokus | MELPI | ADNAN | YULI | Target akhir |
 |---|---|---|---|---|---|
-| **Hari 1 — Fondasi** | Kerangka aplikasi, dashboard, dan sumber data awal. | Dashboard, sidebar/navbar, kerangka Disaster Map, komponen UI global. | Setup backend, integrasi MAGMA dan Overpass jika endpoint tersedia, endpoint data. | Area studi, struktur data geospasial, GeoJSON, dasar analisis spasial. | Dashboard dan peta dasar dapat menampilkan data yang tersedia; data demo harus diberi label. |
+| **Hari 1 — Fondasi** | Kerangka aplikasi, dashboard, dan sumber data awal. | Dashboard, navbar, kerangka Disaster Map, komponen UI global. | Setup backend, integrasi MAGMA dan Overpass jika endpoint tersedia, endpoint data. | Area studi, struktur data geospasial, GeoJSON, dasar analisis spasial. | Dashboard dan peta dasar dapat menampilkan data yang tersedia; data demo harus diberi label. |
 | **Hari 2 — Fitur Inti** | Routing dan alur laporan. | UI GeoRoute, GeoTrust Reports, formulir, New Report Highlight, detail laporan. | Integrasi OpenRouteService, API laporan, database jika dipilih, integrasi API ke frontend. | Analisis spasial, logika status laporan, aturan laporan terverifikasi, logika rute alternatif. | Pengguna dapat meminta rute dan mengirim laporan; laporan terbaru terlihat dengan status yang jelas. |
 | **Hari 3 — Integrasi dan Finalisasi** | Stabilitas, pengujian, dan demo. | UI Infrastructure, integrasi halaman, responsivitas, perbaikan bug UI. | Pengujian API, penanganan error, integrasi akhir, konfigurasi environment. | Pengujian GIS, rute, logika laporan, dan dukungan end-to-end. | Semua anggota menguji alur demo, memperbaiki bug kritis, melengkapi dokumentasi, dan menyiapkan presentasi. |
 

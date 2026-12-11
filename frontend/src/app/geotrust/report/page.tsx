@@ -13,7 +13,9 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
+import { EmptyState, ErrorState } from "@/components/shared/DataState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { MapSkeleton, Skeleton, TableSkeleton } from "@/components/shared/Skeletons";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ROAD_CATEGORY_LABELS, STUDY_AREA_PRESETS } from "@/constants/attribution";
 import type {
@@ -27,11 +29,7 @@ import type {
 
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-[240px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-xs text-slate-500">
-      Memuat pemilih titik peta...
-    </div>
-  ),
+  loading: () => <MapSkeleton className="h-[220px]" label="Memuat pemilih titik peta" />,
 });
 
 type FilterTab = "all" | "new_pending" | "verified" | "archived";
@@ -50,6 +48,9 @@ function formatReportTime(iso: string): string {
 
 export default function GeoTrustUnifiedPage() {
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
   const [roadName, setRoadName] = useState("");
   const [category, setCategory] = useState<RoadReportCategory>("road_closed");
   const [severity, setSeverity] = useState<RoadReportSeverity>("high");
@@ -60,6 +61,9 @@ export default function GeoTrustUnifiedPage() {
   const [description, setDescription] = useState("");
 
   const [reports, setReports] = useState<RoadConditionReport[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const [reportsError, setReportsError] = useState<string | null>(null);
+
   const [filter, setFilter] = useState<FilterTab>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
@@ -70,21 +74,45 @@ export default function GeoTrustUnifiedPage() {
     text: string;
   } | null>(null);
 
-  async function loadData() {
-    const [repRes, authRes] = await Promise.all([
-      fetch("/api/reports", { cache: "no-store" }),
-      fetch("/api/auth/login", { cache: "no-store" }),
-    ]);
-    const repJson = await repRes.json();
-    if (repJson.success && Array.isArray(repJson.data)) {
-      setReports(repJson.data);
+  async function loadReports() {
+    if (reports.length === 0) setReportsLoading(true);
+    setReportsError(null);
+    try {
+      const repRes = await fetch("/api/reports", { cache: "no-store" });
+      const repJson = await repRes.json();
+      if (!repRes.ok || !repJson.success) {
+        throw new Error(repJson.error || "Gagal memuat laporan kondisi jalan.");
+      }
+      setReports(Array.isArray(repJson.data) ? repJson.data : []);
+    } catch (error) {
+      setReportsError(
+        error instanceof Error ? error.message : "Gagal memuat laporan GeoTrust."
+      );
+    } finally {
+      setReportsLoading(false);
     }
-    const authJson = await authRes.json();
-    setUser(authJson.data?.user ?? null);
+  }
+
+  async function loadSession() {
+    setSessionLoading(true);
+    setSessionError(null);
+    try {
+      const response = await fetch("/api/auth/login", { cache: "no-store" });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || "Gagal memeriksa sesi petugas.");
+      setUser(json.data?.user ?? null);
+    } catch (error) {
+      setSessionError(
+        error instanceof Error ? error.message : "Gagal memeriksa sesi petugas."
+      );
+    } finally {
+      setSessionLoading(false);
+    }
   }
 
   useEffect(() => {
-    void loadData();
+    void Promise.all([loadReports(), loadSession()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function handlePickCoord(coord: Coordinate) {
@@ -131,7 +159,7 @@ export default function GeoTrustUnifiedPage() {
         setRoadName("");
         setDescription("");
         setSelectedId(json.data.id);
-        await loadData();
+        await loadReports();
       }
     } catch {
       setMessage({ type: "err", text: "Kesalahan jaringan saat mengirim laporan." });
@@ -162,7 +190,7 @@ export default function GeoTrustUnifiedPage() {
           text: `Status laporan ${reportId} berhasil diperbarui menjadi "${toStatus}".`,
         });
         setReviewNotes((prev) => ({ ...prev, [reportId]: "" }));
-        await loadData();
+        await loadReports();
       }
     } catch {
       setReviewFeedback({ type: "err", text: "Gagal menghubungi server verifikasi." });
@@ -192,8 +220,23 @@ export default function GeoTrustUnifiedPage() {
         description="Pusat pencatatan dan verifikasi kondisi jalan dari petugas lapangan. Hanya laporan berstatus Verified yang menjadi dasar penghindaran rute otomatis pada GeoRoute."
       />
 
-      {/* Status Autentikasi Petugas / Verifikator */}
-      {user ? (
+      {sessionLoading ? (
+        <div
+          role="status"
+          aria-label="Memeriksa sesi petugas"
+          aria-busy="true"
+          className="rounded-xl border border-slate-200 bg-white px-4 py-3"
+        >
+          <span className="sr-only">Memeriksa sesi petugas</span>
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      ) : sessionError ? (
+        <ErrorState
+          title="Status sesi tidak dapat diperiksa"
+          description={sessionError}
+          onRetry={() => void loadSession()}
+        />
+      ) : user ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
           <span className="inline-flex items-center gap-2 font-medium">
             <ShieldCheck className="h-4 w-4 text-emerald-700" />
@@ -227,14 +270,13 @@ export default function GeoTrustUnifiedPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Form Pengiriman Laporan */}
         <form
           onSubmit={handleSubmit}
           className="space-y-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">Formulir Laporan Kondisi Jalan</h2>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap gap-1">
               {STUDY_AREA_PRESETS.map((p) => (
                 <button
                   key={p.id}
@@ -396,7 +438,6 @@ export default function GeoTrustUnifiedPage() {
           </div>
         </form>
 
-        {/* Daftar Laporan Terbaru + Detail & Pemeriksaan Verifikasi Terpadu */}
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -410,7 +451,6 @@ export default function GeoTrustUnifiedPage() {
             </div>
           </div>
 
-          {/* Filter Tabs */}
           <div className="flex flex-wrap gap-1.5">
             {(
               [
@@ -452,11 +492,24 @@ export default function GeoTrustUnifiedPage() {
             </div>
           )}
 
+          {reportsError && (
+            <ErrorState
+              title="Laporan GeoTrust tidak dapat dimuat"
+              description={reportsError}
+              onRetry={() => void loadReports()}
+            />
+          )}
+
           <div className="space-y-3">
-            {filteredReports.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                Belum ada laporan pada filter ini.
-              </div>
+            {reportsLoading ? (
+              <TableSkeleton rows={4} />
+            ) : filteredReports.length === 0 ? (
+              reportsError ? null : (
+                <EmptyState
+                  title="Belum ada laporan pada kategori ini"
+                  description="Laporan baru yang dikirim oleh petugas lapangan akan muncul di sini."
+                />
+              )
             ) : (
               filteredReports.map((rep) => {
                 const isNew = rep.status === "Pending";
@@ -528,7 +581,6 @@ export default function GeoTrustUnifiedPage() {
                           </div>
                         )}
 
-                        {/* Kontrol Pemeriksaan Status di dalam GeoTrust (sesuai PAGE_SPECIFICATION) */}
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
                           <div className="font-bold text-slate-800">
                             Pemeriksaan &amp; Pembaruan Status Laporan
