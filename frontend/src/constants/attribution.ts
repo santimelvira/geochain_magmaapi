@@ -92,6 +92,42 @@ export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
       coordinate: { lat: -6.8979, lng: 107.5988 },
     },
   },
+  {
+    id: "marapi-sumbar",
+    name: "Kawasan Marapi (Agam – Tanah Datar – Bukittinggi)",
+    province: "Sumatera Barat",
+    description:
+      "Koridor evakuasi dan distribusi logistik lereng Gunung Marapi menuju fasilitas kesehatan rujukan Bukittinggi & Padang Panjang.",
+    center: { lat: -0.381, lng: 100.473 },
+    zoom: 11,
+    bbox: { south: -0.55, west: 100.30, north: -0.22, east: 100.65 },
+    defaultOrigin: {
+      name: "Posko Siaga Sungai Pua (Agam)",
+      coordinate: { lat: -0.3552, lng: 100.4228 },
+    },
+    defaultDestination: {
+      name: "RSUD Dr. Achmad Mochtar Bukittinggi",
+      coordinate: { lat: -0.3008, lng: 100.3717 },
+    },
+  },
+  {
+    id: "padang-tsunami-longsor",
+    name: "Pesisir Padang – Sitinjau Lauik (Tsunami, Gempa & Longsor)",
+    province: "Sumatera Barat",
+    description:
+      "Koridor multi-bahaya evakuasi tsunami pesisir Kota Padang menuju zona tinggi By Pass serta akses logistik perbukitan rawan tanah longsor.",
+    center: { lat: -0.945, lng: 100.395 },
+    zoom: 12,
+    bbox: { south: -1.06, west: 100.31, north: -0.82, east: 100.56 },
+    defaultOrigin: {
+      name: "Titik Evakuasi Pesisir Pantai Padang",
+      coordinate: { lat: -0.9471, lng: 100.3543 },
+    },
+    defaultDestination: {
+      name: "RSUD dr. Rasidin Padang (Zona Elevasi Aman By Pass)",
+      coordinate: { lat: -0.8977, lng: 100.3982 },
+    },
+  },
 ];
 
 export const ROAD_CATEGORY_LABELS: Record<string, string> = {

@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  findNearbyActiveReports,
+  isReportExpiredByTime,
+  validateVerificationTransition,
+} from "../lib/geo/verificationRules";
 import type {
   RoadConditionReport,
   RoadReportCategory,
@@ -9,7 +14,7 @@ import type {
   VerificationStatus,
 } from "../types";
 
-const STORE_FILE = path.join(process.cwd(), ".cache", "road_reports_v2.json");
+const STORE_FILE = path.join(process.cwd(), ".cache", "road_reports_v3.json");
 
 function createInitialSampleReports(): RoadConditionReport[] {
   const now = new Date();
@@ -25,7 +30,7 @@ function createInitialSampleReports(): RoadConditionReport[] {
       coordinate: { lat: -7.6592, lng: 110.3725 },
       affectedRadiusM: 350,
       description:
-        "[Data Skenario Uji] Badan jalan tertutup material & jarak pandang terbatas pada jalur langsung Pakem menuju Sleman. Armada evakuasi/logistik dialihkan ke rute selatan.",
+        "[Data Skenario Uji - Gunung Api] Badan jalan tertutup material & jarak pandang terbatas pada jalur langsung Pakem menuju Sleman. Armada evakuasi/logistik dialihkan ke rute selatan.",
       reportedBy: {
         id: "usr-officer-01",
         name: "Petugas Lapangan Tanggap Darurat",
@@ -54,13 +59,48 @@ function createInitialSampleReports(): RoadConditionReport[] {
     },
     {
       id: "rep-sample-002",
-      roadName: "Jembatan Penghubung Candipuro – Pronojiwo (Simulasi)",
-      category: "flooded_lahar",
+      roadName: "Jalur Perbukitan Sitinjau Lauik KM 19 (Simulasi Longsor / Gerakan Tanah)",
+      category: "landslide_debris",
       severity: "critical",
-      coordinate: { lat: -8.2042, lng: 113.0055 },
-      affectedRadiusM: 400,
+      coordinate: { lat: -0.9512, lng: 100.4895 },
+      affectedRadiusM: 300,
       description:
-        "[Data Skenario Uji] Laporan awal peningkatan debit aliran material di sekitar jalur lintas selatan. Masih menunggu konfirmasi visual regu lapangan.",
+        "[Data Skenario Uji - Tanah Longsor] Material gerakan tanah menutup sebagian badan jalan lintas Padang – Solok pascahujan lebat & guncangan gempa.",
+      reportedBy: {
+        id: "usr-officer-01",
+        name: "Petugas Lapangan Tanggap Darurat",
+        agency: "Tim Reaksi Cepat BPBD",
+      },
+      reportedAt,
+      expiresAt: in24h,
+      status: "Verified",
+      magmaContext: {
+        nearestHazardId: null,
+        nearestHazardTitle: "Zona Kerentanan Gerakan Tanah Perbukitan",
+        distanceKm: null,
+        note: "Skenario uji hambatan tanah longsor pada koridor distribusi logistik.",
+      },
+      auditTrail: [
+        {
+          at: reportedAt,
+          actorId: "usr-verifier-01",
+          actorName: "Koordinator Verifikasi Pusdalops",
+          actorAgency: "Pusdalops BPBD",
+          fromStatus: "Pending",
+          toStatus: "Verified",
+          note: "Dikonfirmasi petugas pos pantau jalur perbukitan.",
+        },
+      ],
+    },
+    {
+      id: "rep-sample-003",
+      roadName: "Jl. Samudera Pantai Padang (Simulasi Pembatasan Koridor Pesisir Tsunami)",
+      category: "road_closed",
+      severity: "high",
+      coordinate: { lat: -0.9415, lng: 100.3525 },
+      affectedRadiusM: 250,
+      description:
+        "[Data Skenario Uji - Gempa & Tsunami] Laporan awal pengalihan arus menjauhi jalan tepi pantai menuju jalur evakuasi timur (By Pass). Menunggu verifikasi Pusdalops.",
       reportedBy: {
         id: "usr-officer-01",
         name: "Petugas Lapangan Tanggap Darurat",
@@ -70,10 +110,10 @@ function createInitialSampleReports(): RoadConditionReport[] {
       expiresAt: in24h,
       status: "Pending",
       magmaContext: {
-        nearestHazardId: "volcano-SMR",
-        nearestHazardTitle: "Gunung Semeru",
-        distanceKm: 14.1,
-        note: "Berstatus Pending — ditampilkan sebagai peringatan saja, belum memicu penghindaran rute otomatis.",
+        nearestHazardId: null,
+        nearestHazardTitle: "KRB Tsunami & Gempa Bumi Pesisir",
+        distanceKm: null,
+        note: "Berstatus Pending — ditampilkan sebagai peringatan saja, belum memicu penghindaran otomatis.",
       },
       auditTrail: [],
     },
@@ -128,7 +168,7 @@ export function listRoadReports(): RoadConditionReport[] {
       (rep.status === "Pending" ||
         rep.status === "Needs Confirmation" ||
         rep.status === "Verified") &&
-      new Date(rep.expiresAt).getTime() <= now
+      isReportExpiredByTime(rep.expiresAt, now)
     ) {
       rep.status = "Expired";
       changed = true;
@@ -152,9 +192,31 @@ export function createRoadReport(input: {
   actor: SessionUser;
   magmaContext?: RoadConditionReport["magmaContext"];
 }): RoadConditionReport {
-  const reports = loadReports();
+  const reports = listRoadReports();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + input.validHours * 3600 * 1000);
+
+  // Cek apakah ada laporan aktif lain dalam radius <= 250 m (indikasi duplikasi/penguatan lapangan)
+  const nearby = findNearbyActiveReports(input.coordinate, input.category, reports, {
+    radiusKm: 0.25,
+    windowHours: 6,
+    nowMs: now.getTime(),
+  });
+
+  let enrichedContext = input.magmaContext;
+  if (nearby.length > 0) {
+    const dupNote = `Terdapat ${nearby.length} laporan aktif lain dalam radius ~${Math.round(
+      nearby[0].distanceKm * 1000
+    )} m (${nearby[0].report.roadName} [${nearby[0].report.status}]).`;
+    enrichedContext = enrichedContext
+      ? { ...enrichedContext, note: `${enrichedContext.note} ${dupNote}` }
+      : {
+          nearestHazardId: null,
+          nearestHazardTitle: null,
+          distanceKm: null,
+          note: dupNote,
+        };
+  }
 
   const created: RoadConditionReport = {
     id: `rep-${crypto.randomUUID().slice(0, 8)}`,
@@ -172,7 +234,7 @@ export function createRoadReport(input: {
     reportedAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
     status: "Pending",
-    magmaContext: input.magmaContext,
+    magmaContext: enrichedContext,
     auditTrail: [],
   };
 
@@ -181,15 +243,30 @@ export function createRoadReport(input: {
   return created;
 }
 
+export type UpdateVerificationOutcome =
+  | { ok: true; report: RoadConditionReport }
+  | { ok: false; code: "not_found" | "invalid_transition"; message: string };
+
 export function updateRoadReportVerification(input: {
   reportId: string;
   toStatus: VerificationStatus;
   note: string;
   actor: SessionUser;
-}): RoadConditionReport | null {
-  const reports = loadReports();
+}): UpdateVerificationOutcome {
+  const reports = listRoadReports();
   const target = reports.find((r) => r.id === input.reportId);
-  if (!target) return null;
+  if (!target) {
+    return { ok: false, code: "not_found", message: "Laporan tidak ditemukan." };
+  }
+
+  const check = validateVerificationTransition(target.status, input.toStatus, target.expiresAt);
+  if (!check.allowed) {
+    return {
+      ok: false,
+      code: "invalid_transition",
+      message: check.reason || "Perpindahan status tidak diizinkan.",
+    };
+  }
 
   const fromStatus = target.status;
   target.status = input.toStatus;
@@ -204,5 +281,5 @@ export function updateRoadReportVerification(input: {
   });
 
   persistReports(reports);
-  return target;
+  return { ok: true, report: target };
 }

@@ -2,9 +2,10 @@
 /**
  * Menjalankan seluruh pemeriksaan kualitas sebelum Pull Request / pengumpulan:
  * 1. Sinkronisasi kontrak tipe (backend <-> frontend)
- * 2. Audit keamanan dependensi & secret scan
- * 3. Typecheck + Build backend
- * 4. Typecheck + Build frontend
+ * 2. Unit test logika GIS, spasial & aturan verifikasi
+ * 3. Audit keamanan dependensi & secret scan
+ * 4. Typecheck + Build backend
+ * 5. Build + Typecheck frontend
  */
 import { execSync } from "node:child_process";
 import path from "node:path";
@@ -15,6 +16,7 @@ const ROOT = path.resolve(__dirname, "..");
 
 const steps = [
   { label: "Check Shared TypeScript Contracts", cmd: "node scripts/sync-contracts.mjs --check", cwd: ROOT },
+  { label: "GIS, Spatial & Verification Logic Unit Tests", cmd: "npm test", cwd: path.join(ROOT, "backend") },
   { label: "Security Audit & Secret Leak Check", cmd: "node scripts/audit-and-compliance.mjs", cwd: ROOT },
   { label: "Backend Typecheck & Build", cmd: "npm run typecheck && npm run build", cwd: path.join(ROOT, "backend") },
   { label: "Frontend Build & Typecheck", cmd: "npm run build && npm run typecheck", cwd: path.join(ROOT, "frontend") },

@@ -121,6 +121,9 @@ export default function GeoChainMap({
       } else if (h.category === "eruption") {
         color = "#dc2626";
         radius = 10;
+      } else if (h.category === "tsunami") {
+        color = "#0891b2";
+        radius = 11;
       } else if (h.category === "earthquake") {
         color = "#7c3aed";
         radius = 9;

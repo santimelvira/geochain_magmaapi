@@ -4,7 +4,7 @@ import {
   buildAvoidMultiPolygon,
   computeDetourWaypoints,
   findIntersectingVerifiedClosures,
-  haversineDistanceKm,
+  isEligibleForRouteAvoidance,
 } from "../lib/geo/spatial";
 import type {
   Coordinate,
@@ -15,6 +15,13 @@ import type {
   RouteRequestInput,
   RouteVisualStatus,
 } from "../types";
+
+export class RoutingProviderUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RoutingProviderUnavailableError";
+  }
+}
 
 interface OrsGeoJsonFeature {
   geometry: {
@@ -55,28 +62,39 @@ async function fetchOpenRouteService(
     body.options = { avoid_polygons: avoidPolygons };
   }
 
-  const res = await fetch(`${env.orsBaseUrl}/v2/directions/driving-car/geojson`, {
-    method: "POST",
-    headers: {
-      Authorization: env.orsApiKey,
-      "Content-Type": "application/json",
-      Accept: "application/geo+json, application/json",
-    },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
-
-  if (!res.ok) return [];
-  const json = (await res.json()) as { features?: OrsGeoJsonFeature[] };
-  return (json.features ?? []).map((f) => ({
-    coords: f.geometry.coordinates,
-    distanceKm: Number(((f.properties.summary?.distance ?? 0) / 1000).toFixed(2)),
-    durationMin: Math.max(1, Math.round((f.properties.summary?.duration ?? 0) / 60)),
-    isAvoidedDetour: Boolean(avoidPolygons),
-  }));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch(`${env.orsBaseUrl}/v2/directions/driving-car/geojson`, {
+      method: "POST",
+      headers: {
+        Authorization: env.orsApiKey,
+        "Content-Type": "application/json",
+        Accept: "application/geo+json, application/json",
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const json = (await res.json()) as { features?: OrsGeoJsonFeature[] };
+    return (json.features ?? []).map((f) => ({
+      coords: f.geometry.coordinates,
+      distanceKm: Number(((f.properties.summary?.distance ?? 0) / 1000).toFixed(2)),
+      durationMin: Math.max(1, Math.round((f.properties.summary?.duration ?? 0) / 60)),
+      isAvoidedDetour: Boolean(avoidPolygons),
+    }));
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
 }
 
-async function fetchOsrmPath(waypoints: Coordinate[], alternatives = true): Promise<RawRoutePath[]> {
+async function fetchOsrmPath(
+  waypoints: Coordinate[],
+  alternatives = true
+): Promise<RawRoutePath[]> {
   const coordStr = waypoints.map((w) => `${w.lng},${w.lat}`).join(";");
   const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&alternatives=${alternatives}`;
   const controller = new AbortController();
@@ -96,11 +114,13 @@ async function fetchOsrmPath(waypoints: Coordinate[], alternatives = true): Prom
         geometry: { coordinates: [number, number][] };
       }>;
     };
-    return (json.routes ?? []).map((r) => ({
-      coords: r.geometry.coordinates,
-      distanceKm: Number((r.distance / 1000).toFixed(2)),
-      durationMin: Math.max(1, Math.round(r.duration / 60)),
-    }));
+    return (json.routes ?? [])
+      .filter((r) => Array.isArray(r.geometry?.coordinates) && r.geometry.coordinates.length >= 2)
+      .map((r) => ({
+        coords: r.geometry.coordinates,
+        distanceKm: Number((r.distance / 1000).toFixed(2)),
+        durationMin: Math.max(1, Math.round(r.duration / 60)),
+      }));
   } catch {
     clearTimeout(timer);
     return [];
@@ -113,17 +133,15 @@ export async function planEmergencyRoute(
   reports: RoadConditionReport[]
 ): Promise<RoutePlanResponse> {
   const now = Date.now();
-  const activeVerified = reports.filter(
-    (r) => r.status === "Verified" && new Date(r.expiresAt).getTime() > now
-  );
+  const activeVerified = reports.filter((r) => isEligibleForRouteAvoidance(r, now));
   const activeUnverified = reports.filter(
     (r) =>
       (r.status === "Pending" || r.status === "Needs Confirmation") &&
-      new Date(r.expiresAt).getTime() > now
+      Date.parse(r.expiresAt) > now
   );
 
   const avoidInfo = input.avoidVerifiedClosures
-    ? buildAvoidMultiPolygon(activeVerified)
+    ? buildAvoidMultiPolygon(activeVerified, now)
     : { polygons: null, usedIds: [] as string[] };
 
   const limitations: string[] = [
@@ -135,7 +153,6 @@ export async function planEmergencyRoute(
   let rawRoutes: RawRoutePath[] = [];
 
   if (avoidInfo.polygons) {
-    // Ambil rute bersih (avoid_polygons) sekaligus rute langsung sebagai pembanding visual jalur rusak
     const [avoidedRoutes, directBaseline] = await Promise.all([
       fetchOpenRouteService(input, avoidInfo.polygons),
       fetchOpenRouteService(input, null),
@@ -143,7 +160,7 @@ export async function planEmergencyRoute(
     if (avoidedRoutes.length > 0) {
       rawRoutes = [...avoidedRoutes];
       for (const base of directBaseline) {
-        if (findIntersectingVerifiedClosures(base.coords, activeVerified).length > 0) {
+        if (findIntersectingVerifiedClosures(base.coords, activeVerified, now).length > 0) {
           rawRoutes.push({ ...base, isAvoidedDetour: false });
           break;
         }
@@ -158,28 +175,35 @@ export async function planEmergencyRoute(
     const baseOsrm = await fetchOsrmPath([input.origin, input.destination], true);
     rawRoutes = [...baseOsrm];
 
-    // Jika rute utama OSRM memotong jalan rusak Verified & opsi penghindaran aktif, hitung rute pengalihan (detour)
+    // Jika rute langsung OSRM memotong penutupan Verified & penghindaran aktif, cari rute jalan nyata via detour bertingkat
     if (input.avoidVerifiedClosures && baseOsrm.length > 0) {
       const hasClearRoute = baseOsrm.some(
-        (r) => findIntersectingVerifiedClosures(r.coords, activeVerified).length === 0
+        (r) => findIntersectingVerifiedClosures(r.coords, activeVerified, now).length === 0
       );
 
       if (!hasClearRoute) {
-        const hitClosures = findIntersectingVerifiedClosures(baseOsrm[0].coords, activeVerified);
+        const hitClosures = findIntersectingVerifiedClosures(baseOsrm[0].coords, activeVerified, now);
         if (hitClosures.length > 0) {
-          const [wpLeft, wpRight] = computeDetourWaypoints(
-            input.origin,
-            input.destination,
-            hitClosures[0]
-          );
-          const [detourLeft, detourRight] = await Promise.all([
-            fetchOsrmPath([input.origin, wpLeft, input.destination], false),
-            fetchOsrmPath([input.origin, wpRight, input.destination], false),
-          ]);
+          for (const offsetKm of [2.5, 4.0, 6.0]) {
+            const [wpLeft, wpRight] = computeDetourWaypoints(
+              input.origin,
+              input.destination,
+              hitClosures[0],
+              offsetKm
+            );
+            const [detourLeft, detourRight] = await Promise.all([
+              fetchOsrmPath([input.origin, wpLeft, input.destination], false),
+              fetchOsrmPath([input.origin, wpRight, input.destination], false),
+            ]);
 
-          for (const candidate of [...detourLeft, ...detourRight]) {
-            if (findIntersectingVerifiedClosures(candidate.coords, activeVerified).length === 0) {
-              rawRoutes.push({ ...candidate, isAvoidedDetour: true });
+            const clearDetours = [...detourLeft, ...detourRight].filter(
+              (c) => findIntersectingVerifiedClosures(c.coords, activeVerified, now).length === 0
+            );
+            if (clearDetours.length > 0) {
+              for (const det of clearDetours) {
+                rawRoutes.push({ ...det, isAvoidedDetour: true });
+              }
+              break;
             }
           }
         }
@@ -187,34 +211,22 @@ export async function planEmergencyRoute(
 
       if (avoidInfo.usedIds.length > 0) {
         limitations.push(
-          "Menggunakan OSRM Open-Source: jalur terdampak jalan rusak ditampilkan merah putus-putus sebagai pembanding terhadap rute pengalihan bebas hambatan."
+          "Menggunakan jaringan jalan OSRM Open-Source: jalur terdampak jalan rusak ditampilkan merah titik-titik sebagai pembanding terhadap rute pengalihan bebas hambatan."
         );
       }
     }
   }
 
+  // Aturan tegas PAGE_SPECIFICATION: Jangan pernah membuat geometri rute garis lurus palsu saat layanan gagal!
   if (rawRoutes.length === 0) {
-    provider = "Estimasi Garis Lurus (Fallback)";
-    const dist = haversineDistanceKm(input.origin, input.destination);
-    rawRoutes = [
-      {
-        coords: [
-          [input.origin.lng, input.origin.lat],
-          [input.destination.lng, input.destination.lat],
-        ],
-        distanceKm: dist,
-        durationMin: Math.max(2, Math.round((dist / 35) * 60)),
-      },
-    ];
-    limitations.push(
-      "Layanan routing eksternal sementara tidak terjangkau; ditampilkan estimasi garis lurus sebagai referensi awal."
+    throw new RoutingProviderUnavailableError(
+      "Layanan perutean jalan (OpenRouteService & OSRM) tidak dapat mengembalikan geometri rute jalan yang valid saat ini. Sistem tidak membuat geometri rute tiruan demi keselamatan operasi."
     );
   }
 
-  // Evaluasi setiap kandidat rute: pisahkan rute bebas hambatan vs jalur rusak/terdampak
   const evaluated = rawRoutes.map((rt) => {
-    const crossedClosures = findIntersectingVerifiedClosures(rt.coords, activeVerified);
-    const warnings = analyzeRouteWarnings(rt.coords, hazards, reports);
+    const crossedClosures = findIntersectingVerifiedClosures(rt.coords, activeVerified, now);
+    const warnings = analyzeRouteWarnings(rt.coords, hazards, reports, now);
     const isDamaged = crossedClosures.length > 0;
     return {
       rt,
@@ -224,14 +236,12 @@ export async function planEmergencyRoute(
     };
   });
 
-  // Urutkan: rute bebas hambatan tercepat di urutan 1, diikuti alternatif bebas hambatan, lalu jalur rusak sebagai pembanding visual
   evaluated.sort((a, b) => {
     if (a.isDamaged !== b.isDamaged) return a.isDamaged ? 1 : -1;
     if (a.rt.durationMin !== b.rt.durationMin) return a.rt.durationMin - b.rt.durationMin;
     return a.rt.distanceKm - b.rt.distanceKm;
   });
 
-  // Deduplikasi rute dengan jarak yang hampir identik pada kategori status yang sama
   const deduped: typeof evaluated = [];
   for (const item of evaluated) {
     const exists = deduped.some(
@@ -240,6 +250,17 @@ export async function planEmergencyRoute(
         Math.abs(d.rt.distanceKm - item.rt.distanceKm) < 0.15
     );
     if (!exists) deduped.push(item);
+  }
+
+  const clearCandidatesCount = deduped.filter((d) => !d.isDamaged).length;
+  if (clearCandidatesCount === 0) {
+    limitations.push(
+      "PERHATIAN: Penyedia layanan routing belum menemukan rute alternatif yang sepenuhnya menghindari penutupan jalan terverifikasi pada koridor ini."
+    );
+  } else if (clearCandidatesCount === 1) {
+    limitations.push(
+      "Penyedia layanan routing hanya mengembalikan satu rute bebas penutupan terverifikasi (tidak tersedia rute alternatif cadangan tambahan)."
+    );
   }
 
   let recommendedAssigned = false;
