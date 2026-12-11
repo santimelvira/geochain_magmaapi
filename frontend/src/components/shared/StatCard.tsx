@@ -19,15 +19,15 @@ interface StatCardProps {
 
 export function StatCard({ label, value, detail, icon: Icon, tone, href }: StatCardProps) {
   const content = (
-    <div className="h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md">
+    <div className="h-full rounded-2xl border border-blue-100/80 bg-white p-4 shadow-sm shadow-blue-900/5 transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-blue-900/10 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-slate-600">{label}</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums tracking-tight text-slate-950">
+          <p className="mt-2 text-3xl font-extrabold tabular-nums tracking-tight text-[#101D35]">
             {value}
           </p>
         </div>
-        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ring-1 ${TONE_STYLES[tone]}`}>
+        <span className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ${TONE_STYLES[tone]}`}>
           <Icon aria-hidden="true" className="h-5 w-5" />
         </span>
       </div>
@@ -37,7 +37,7 @@ export function StatCard({ label, value, detail, icon: Icon, tone, href }: StatC
   );
 
   return href ? (
-    <Link href={href} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+    <Link href={href} className="block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
       {content}
     </Link>
   ) : (

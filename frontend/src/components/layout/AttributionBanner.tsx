@@ -25,7 +25,7 @@ export function AttributionBanner({ attribution, compact = false }: AttributionB
 
   return (
     <div
-      className={`rounded-lg border px-4 py-3 text-xs ${
+      className={`rounded-xl border px-4 py-3.5 text-xs shadow-sm ${
         isStale
           ? "border-amber-300 bg-amber-50 text-amber-950"
           : "border-slate-200 bg-white text-slate-700"

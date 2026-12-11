@@ -10,8 +10,8 @@ export function SectionHeader({ title, description, action }: SectionHeaderProps
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-sm font-bold text-slate-950">{title}</h2>
-        {description && <p className="mt-1 text-xs leading-5 text-slate-500">{description}</p>}
+        <h2 className="text-base font-bold tracking-tight text-[#101D35]">{title}</h2>
+        {description && <p className="mt-1.5 text-xs leading-5 text-slate-500">{description}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

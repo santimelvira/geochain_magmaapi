@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CheckCircle2, HelpCircle, Lock, ShieldCheck, XCircle } from "lucide-react";
 import { ROAD_CATEGORY_LABELS } from "@/constants/attribution";
+import { EmptyState, ErrorState } from "@/components/shared/DataState";
+import { Skeleton, TableSkeleton } from "@/components/shared/Skeletons";
 import type { RoadConditionReport, SessionUser, VerificationStatus } from "@/types";
 
 type FilterKey = "all" | "pending" | "verified" | "closed_archive";
@@ -11,19 +13,48 @@ type FilterKey = "all" | "pending" | "verified" | "closed_archive";
 export default function VerificationPage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [reports, setReports] = useState<RoadConditionReport[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const [reportsError, setReportsError] = useState<string | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>("all");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
+  async function loadReports() {
+    if (reports.length === 0) setReportsLoading(true);
+    setReportsError(null);
+    try {
+      const repRes = await fetch("/api/reports", { cache: "no-store" });
+      const repJson = await repRes.json();
+      if (!repRes.ok || !repJson.success) {
+        throw new Error(repJson.error || "Gagal memuat laporan verifikasi.");
+      }
+      setReports(repJson.data);
+    } catch (error) {
+      setReportsError(error instanceof Error ? error.message : "Gagal memuat data verifikasi.");
+    } finally {
+      setReportsLoading(false);
+    }
+  }
+
+  async function loadSession() {
+    setSessionLoading(true);
+    setSessionError(null);
+    try {
+      const response = await fetch("/api/auth/login", { cache: "no-store" });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || "Gagal memeriksa sesi petugas.");
+      setUser(json.data?.user ?? null);
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : "Gagal memeriksa sesi petugas.");
+    } finally {
+      setSessionLoading(false);
+    }
+  }
+
   async function loadData() {
-    const [repRes, authRes] = await Promise.all([
-      fetch("/api/reports", { cache: "no-store" }),
-      fetch("/api/auth/login", { cache: "no-store" }),
-    ]);
-    const repJson = await repRes.json();
-    if (repJson.success) setReports(repJson.data);
-    const authJson = await authRes.json();
-    setUser(authJson.data?.user ?? null);
+    await Promise.all([loadReports(), loadSession()]);
   }
 
   useEffect(() => {
@@ -47,7 +78,7 @@ export default function VerificationPage() {
         text: `Status laporan ${reportId} berhasil diperbarui menjadi "${toStatus}".`,
       });
       setNotes((prev) => ({ ...prev, [reportId]: "" }));
-      await loadData();
+      await loadReports();
     }
   }
 
@@ -75,7 +106,18 @@ export default function VerificationPage() {
         </p>
       </div>
 
-      {canVerify ? (
+      {sessionLoading ? (
+        <div role="status" aria-label="Memeriksa akses verifikator" aria-busy="true" className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <span className="sr-only">Memeriksa akses verifikator</span>
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      ) : sessionError ? (
+        <ErrorState
+          title="Status sesi tidak dapat diperiksa"
+          description={sessionError}
+          onRetry={() => void loadSession()}
+        />
+      ) : canVerify ? (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
           <ShieldCheck className="h-4 w-4 text-emerald-700" />
           Akses Verifikator Aktif: <strong>{user.name}</strong> ({user.agency})
@@ -100,6 +142,12 @@ export default function VerificationPage() {
       )}
 
       {/* Filter Tabs */}
+      {reportsLoading ? (
+        <div role="status" aria-label="Memuat filter laporan" aria-busy="true" className="flex flex-wrap gap-1.5">
+          <span className="sr-only">Memuat jumlah laporan</span>
+          {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-9 w-36 rounded-xl" />)}
+        </div>
+      ) : (
       <div className="flex flex-wrap gap-1.5">
         {(
           [
@@ -140,6 +188,7 @@ export default function VerificationPage() {
           </button>
         ))}
       </div>
+      )}
 
       {feedback && (
         <div
@@ -154,10 +203,21 @@ export default function VerificationPage() {
       )}
 
       <div className="space-y-3.5">
-        {filteredReports.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-            Tidak ada laporan pada kategori ini.
-          </div>
+        {reportsError && (
+          <ErrorState
+            title="Laporan verifikasi tidak dapat dimuat"
+            description={reportsError}
+            onRetry={() => void loadReports()}
+          />
+        )}
+        {reportsLoading ? (
+          <TableSkeleton rows={4} />
+        ) : filteredReports.length === 0 ? (
+          reportsError ? null : (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+              Tidak ada laporan pada kategori ini.
+            </div>
+          )
         ) : (
           filteredReports.map((rep) => (
             <div
@@ -246,8 +306,7 @@ export default function VerificationPage() {
                 </div>
               )}
             </div>
-          ))
-        )}
+          )))}
       </div>
     </div>
   );

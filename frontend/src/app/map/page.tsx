@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   Building2,
   Crosshair,
-  LoaderCircle,
   ShieldAlert,
 } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
@@ -14,6 +13,7 @@ import { MapLegend } from "@/components/map/MapLegend";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/DataState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeader } from "@/components/shared/SectionHeader";
+import { MapSkeleton, Skeleton } from "@/components/shared/Skeletons";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
 import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
 import type {
@@ -32,9 +32,7 @@ import type {
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[560px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-600">
-      Memuat peta OpenStreetMap...
-    </div>
+    <MapSkeleton className="h-[58vh] min-h-[420px] max-h-[760px]" label="Memuat peta OpenStreetMap" />
   ),
 });
 
@@ -280,9 +278,9 @@ export default function MapPage() {
               showRouteLegend={false}
             />
             {(coreLoading || osmLoading) && (
-              <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm">
-                <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin text-blue-700" />
-                Memuat layer peta...
+              <div role="status" aria-label="Memuat layer peta" className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-sm">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-3 w-20" />
               </div>
             )}
             {!coreLoading && !osmLoading && !feed && !osm && reports === null && (
@@ -310,6 +308,7 @@ export default function MapPage() {
               <LayerToggle
                 label="Kejadian geologi"
                 count={feed ? allHazards.length : undefined}
+                loading={coreLoading}
                 checked={showHazards}
                 onChange={setShowHazards}
                 icon={AlertTriangle}
@@ -317,6 +316,7 @@ export default function MapPage() {
               <LayerToggle
                 label="Fasilitas publik"
                 count={osm?.facilities.length}
+                loading={osmLoading}
                 checked={showFacilities}
                 onChange={setShowFacilities}
                 icon={Building2}
@@ -324,6 +324,7 @@ export default function MapPage() {
               <LayerToggle
                 label="Laporan kondisi jalan"
                 count={reports?.length}
+                loading={coreLoading}
                 checked={showReports}
                 onChange={setShowReports}
                 icon={ShieldAlert}
@@ -446,12 +447,13 @@ export default function MapPage() {
 interface LayerToggleProps {
   label: string;
   count?: number;
+  loading?: boolean;
   checked: boolean;
   onChange: (checked: boolean) => void;
   icon: typeof AlertTriangle;
 }
 
-function LayerToggle({ label, count, checked, onChange, icon: Icon }: LayerToggleProps) {
+function LayerToggle({ label, count, loading = false, checked, onChange, icon: Icon }: LayerToggleProps) {
   const id = `layer-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <div className="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2.5">
@@ -466,7 +468,9 @@ function LayerToggle({ label, count, checked, onChange, icon: Icon }: LayerToggl
       <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer text-xs font-medium text-slate-700">
         {label}
       </label>
-      {count !== undefined && (
+      {loading ? (
+        <Skeleton className="h-4 w-8 rounded-full" />
+      ) : count !== undefined && (
         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-600">
           {count}
         </span>

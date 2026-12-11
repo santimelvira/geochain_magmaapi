@@ -31,6 +31,91 @@ body {
   scroll-margin-block: 1rem;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+.geochain-skeleton {
+  background-color: #e7eef7;
+  background-image: linear-gradient(
+    100deg,
+    rgba(231, 238, 247, 0) 20%,
+    rgba(255, 255, 255, 0.72) 48%,
+    rgba(231, 238, 247, 0) 76%
+  );
+  background-size: 220% 100%;
+  animation: geochain-skeleton-shimmer 1.6s ease-in-out infinite;
+}
+
+.geochain-skeleton--dark {
+  background-color: rgba(255, 255, 255, 0.1);
+  background-image: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(255, 255, 255, 0.2) 48%,
+    rgba(255, 255, 255, 0) 76%
+  );
+}
+
+.geochain-map-skeleton {
+  background-color: #edf2f8;
+}
+
+@keyframes geochain-skeleton-shimmer {
+  to {
+    background-position-x: -220%;
+  }
+}
+
+.landing-hero::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 190px;
+  background: linear-gradient(to bottom, transparent 0%, #dbeafe 100%);
+  content: "";
+  pointer-events: none;
+  z-index: 0;
+}
+
+.landing-awareness-section {
+  background: linear-gradient(
+    to bottom,
+    #dbeafe 0,
+    #eff6ff 100px,
+    #ffffff 220px,
+    #ffffff 100%
+  );
+}
+
+.workflow-step-list::before {
+  position: absolute;
+  top: 24px;
+  right: 12%;
+  left: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, #bfdbfe, #60a5fa, #bfdbfe);
+  content: "";
+  pointer-events: none;
+}
+
+.map-marker-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: geo-marker-float 3.8s ease-in-out infinite;
+}
+
+@keyframes geo-marker-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
 .landing-section-indicator {
   position: fixed;
   top: 50%;
@@ -119,9 +204,26 @@ body {
   }
 }
 
+@media (max-width: 1023px) {
+  .workflow-step-list::before {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .geochain-skeleton {
+    animation: none;
+    background-image: none;
+  }
+
   .landing-section-indicator,
-  .landing-section-dot__circle {
+  .landing-section-dot__circle,
+  .map-marker-float {
     transition: none;
+    animation: none;
   }
 }

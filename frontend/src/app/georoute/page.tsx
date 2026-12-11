@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
+import { GeoRouteSkeleton, MapSkeleton, RouteResultsSkeleton } from "@/components/shared/Skeletons";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
 import type {
   Coordinate,
@@ -28,9 +29,7 @@ import type {
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[510px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-500">
-      Memuat peta GeoRoute...
-    </div>
+    <MapSkeleton className="h-[510px]" label="Memuat peta GeoRoute" />
   ),
 });
 
@@ -389,6 +388,7 @@ function GeoRouteContent() {
       </div>
 
       {/* Hasil Perbandingan Rute */}
+      {loading && !plan && <RouteResultsSkeleton />}
       {plan && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -487,9 +487,7 @@ function GeoRouteContent() {
 export default function GeoRoutePage() {
   return (
     <Suspense
-      fallback={
-        <div className="py-12 text-center text-xs text-slate-500">Memuat halaman GeoRoute...</div>
-      }
+      fallback={<GeoRouteSkeleton />}
     >
       <GeoRouteContent />
     </Suspense>

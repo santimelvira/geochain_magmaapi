@@ -14,7 +14,7 @@ const SECTIONS = [
 
 export function LandingSectionIndicator() {
   const [activeSection, setActiveSection] = useState<string>(SECTIONS[0].id);
-  const isDarkSection = activeSection === "pengguna";
+  const isDarkSection = activeSection === "pengguna" || activeSection === "sumber-data";
 
   useEffect(() => {
     const sections = SECTIONS.map(({ id }) => document.getElementById(id)).filter(

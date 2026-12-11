@@ -16,9 +16,10 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
-import { EmptyState, ErrorState, LoadingState } from "@/components/shared/DataState";
+import { EmptyState, ErrorState } from "@/components/shared/DataState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeader } from "@/components/shared/SectionHeader";
+import { MapSkeleton, Skeleton, StatCardsSkeleton, TableSkeleton } from "@/components/shared/Skeletons";
 import { StatCard } from "@/components/shared/StatCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ROAD_CATEGORY_LABELS, STUDY_AREA_PRESETS } from "@/constants/attribution";
@@ -35,9 +36,7 @@ import type {
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-600">
-      Memuat peta OpenStreetMap...
-    </div>
+    <MapSkeleton className="h-[300px] sm:h-[360px]" label="Memuat peta OpenStreetMap" />
   ),
 });
 
@@ -198,7 +197,13 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <section aria-label="Statistik ringkasan" className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+      <section aria-label="Statistik ringkasan">
+        {loading ? (
+          <div role="status" aria-label="Memuat statistik ringkasan" aria-busy="true">
+            <StatCardsSkeleton />
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
         <StatCard
           label="Kejadian bencana"
           value={feed ? events.length : "—"}
@@ -231,10 +236,12 @@ export default function DashboardPage() {
           tone="amber"
           href="/geotrust"
         />
+          </div>
+        )}
       </section>
 
       <section className="grid gap-5 2xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.9fr)]">
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="min-w-0 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5 sm:p-5">
           <SectionHeader
             title="Ikhtisar peta"
             description={`${studyArea.name} · Peta dan marker memakai sumber yang tersedia`}
@@ -258,8 +265,9 @@ export default function DashboardPage() {
               showRouteLegend={false}
             />
             {loading && (
-              <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-xs font-medium text-slate-700 shadow-sm">
-                Memuat data GEOCHAIN...
+              <div role="status" aria-label="Memuat data GEOCHAIN" className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-xs font-medium text-slate-700 shadow-sm">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-3 w-24" />
               </div>
             )}
           </div>
@@ -269,7 +277,7 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="min-w-0 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5 sm:p-5">
           <SectionHeader
             title="Ikhtisar kejadian terbaru"
             description="Informasi resmi ditampilkan sesuai data sumber yang diterima."
@@ -281,7 +289,7 @@ export default function DashboardPage() {
           />
           <div className="mt-4 space-y-3">
             {loading && !feed ? (
-              <LoadingState title="Memuat kejadian" description="Menghubungi layanan data GEOCHAIN." />
+              <TableSkeleton rows={3} />
             ) : sourceErrors.some((error) => error.source === "MAGMA") && !feed ? (
               <EmptyState
                 title="Data kejadian tidak tersedia"
@@ -319,7 +327,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="min-w-0 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5 sm:p-5">
           <SectionHeader
             title="Laporan kondisi jalan terbaru"
             description="Laporan yang belum diverifikasi adalah peringatan, bukan penutupan resmi."
@@ -334,7 +342,7 @@ export default function DashboardPage() {
           />
           <div className="mt-4 space-y-2.5">
             {loading && reports === null ? (
-              <LoadingState title="Memuat laporan" />
+              <TableSkeleton rows={3} />
             ) : reports === null ? (
               <EmptyState title="Laporan belum tersedia" description="Layanan laporan tidak dapat dimuat." />
             ) : recentReports.length === 0 ? (
@@ -375,7 +383,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5 sm:p-5">
           <SectionHeader
             title="Ringkasan infrastruktur"
             description="Jumlah fasilitas berdasarkan data yang diterima dari area studi."
@@ -387,7 +395,11 @@ export default function DashboardPage() {
           />
           {loading && !osm ? (
             <div className="mt-4">
-              <LoadingState title="Memuat fasilitas" />
+              <div role="status" aria-label="Memuat fasilitas" aria-busy="true" className="grid grid-cols-2 gap-3">
+                {Array.from({ length: 4 }, (_, index) => (
+                  <Skeleton key={index} className="h-20 rounded-xl" />
+                ))}
+              </div>
             </div>
           ) : !osm ? (
             <div className="mt-4">

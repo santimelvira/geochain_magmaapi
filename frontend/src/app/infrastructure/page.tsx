@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Building2, Navigation, Search } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
+import { ErrorState } from "@/components/shared/DataState";
+import { CardSkeleton, MapSkeleton } from "@/components/shared/Skeletons";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
+import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
 import type {
   DataAttribution,
   FacilityCategory,
@@ -16,9 +19,7 @@ import type {
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[420px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-xs text-slate-500">
-      Memuat peta infrastruktur publik...
-    </div>
+    <MapSkeleton className="h-[380px]" label="Memuat peta infrastruktur publik" />
   ),
 });
 
@@ -39,22 +40,36 @@ export default function InfrastructurePage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const preset =
     STUDY_AREA_PRESETS.find((p) => p.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
-    fetch(`/api/osm?studyAreaId=${encodeURIComponent(studyAreaId)}`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((json) => {
-        if (json.success) {
-          setOsm(json.data);
-          setAttribution(json.attribution ?? null);
+    setLoadError(null);
+    setOsm(null);
+    setAttribution(null);
+    fetchApiEnvelope<OsmFacilitiesPayload>(
+      `/api/osm?studyAreaId=${encodeURIComponent(studyAreaId)}`,
+      controller.signal
+    )
+      .then((response) => {
+        setOsm(response.data);
+        setAttribution(response.attribution ?? null);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setLoadError(getErrorMessage(error, "Gagal memuat data fasilitas."));
         }
       })
-      .finally(() => setLoading(false));
-  }, [studyAreaId]);
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [studyAreaId, reloadKey]);
 
   const filtered: PublicFacility[] = (osm?.facilities ?? []).filter((f) => {
     if (categoryFilter !== "all" && f.category !== categoryFilter) return false;
@@ -135,9 +150,13 @@ export default function InfrastructurePage() {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-          Memuat data fasilitas OpenStreetMap...
-        </div>
+        <CardSkeleton count={6} />
+      ) : loadError ? (
+        <ErrorState
+          title="Data fasilitas tidak tersedia"
+          description={loadError}
+          onRetry={() => setReloadKey((key) => key + 1)}
+        />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
           Tidak ada fasilitas yang cocok dengan filter pencarian pada area studi ini.

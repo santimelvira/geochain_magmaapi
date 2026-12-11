@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Lock, MapPin, Send } from "lucide-react";
+import { EmptyState, ErrorState } from "@/components/shared/DataState";
+import { MapSkeleton, Skeleton, TableSkeleton } from "@/components/shared/Skeletons";
 import { ROAD_CATEGORY_LABELS, STUDY_AREA_PRESETS } from "@/constants/attribution";
 import type {
   Coordinate,
@@ -16,9 +18,7 @@ import type {
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[260px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-xs text-slate-500">
-      Memuat pemilih titik peta...
-    </div>
+    <MapSkeleton className="h-[230px]" label="Memuat pemilih titik peta" />
   ),
 });
 
@@ -41,18 +41,47 @@ export default function GeoTrustReportPage() {
   const [description, setDescription] = useState("");
 
   const [reports, setReports] = useState<RoadConditionReport[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const [reportsError, setReportsError] = useState<string | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
+  async function loadReports() {
+    if (reports.length === 0) setReportsLoading(true);
+    setReportsError(null);
+    try {
+      const repRes = await fetch("/api/reports", { cache: "no-store" });
+      const repJson = await repRes.json();
+      if (!repRes.ok || !repJson.success) {
+        throw new Error(repJson.error || "Gagal memuat laporan kondisi jalan.");
+      }
+      setReports(repJson.data);
+    } catch (error) {
+      setReportsError(error instanceof Error ? error.message : "Gagal memuat laporan GeoTrust.");
+    } finally {
+      setReportsLoading(false);
+    }
+  }
+
+  async function loadSession() {
+    setSessionLoading(true);
+    setSessionError(null);
+    try {
+      const response = await fetch("/api/auth/login", { cache: "no-store" });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error || "Gagal memeriksa sesi petugas.");
+      setUser(json.data?.user ?? null);
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : "Gagal memeriksa sesi petugas.");
+    } finally {
+      setSessionLoading(false);
+    }
+  }
+
   async function loadData() {
-    const [repRes, authRes] = await Promise.all([
-      fetch("/api/reports", { cache: "no-store" }),
-      fetch("/api/auth/login", { cache: "no-store" }),
-    ]);
-    const repJson = await repRes.json();
-    if (repJson.success) setReports(repJson.data);
-    const authJson = await authRes.json();
-    setUser(authJson.data?.user ?? null);
+    await Promise.all([loadReports(), loadSession()]);
   }
 
   useEffect(() => {
@@ -92,7 +121,7 @@ export default function GeoTrustReportPage() {
         });
         setRoadName("");
         setDescription("");
-        await loadData();
+        await loadReports();
       }
     } catch {
       setMessage({ type: "err", text: "Kesalahan jaringan saat mengirim laporan." });
@@ -114,7 +143,18 @@ export default function GeoTrustReportPage() {
         </p>
       </div>
 
-      {user ? (
+      {sessionLoading ? (
+        <div role="status" aria-label="Memeriksa sesi petugas" aria-busy="true" className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <span className="sr-only">Memeriksa sesi petugas</span>
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      ) : sessionError ? (
+        <ErrorState
+          title="Status sesi tidak dapat diperiksa"
+          description={sessionError}
+          onRetry={() => void loadSession()}
+        />
+      ) : user ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
           <span className="inline-flex items-center gap-2 font-medium">
             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
@@ -313,7 +353,18 @@ export default function GeoTrustReportPage() {
           </div>
 
           <div className="space-y-3">
-            {reports.map((rep) => (
+            {reportsError && (
+              <ErrorState
+                title="Laporan tidak dapat dimuat"
+                description={reportsError}
+                onRetry={() => void loadReports()}
+              />
+            )}
+            {reportsLoading ? (
+              <TableSkeleton rows={4} />
+            ) : reports.length === 0 && !reportsError ? (
+              <EmptyState title="Belum ada laporan kondisi jalan" />
+            ) : reports.map((rep) => (
               <div
                 key={rep.id}
                 className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
