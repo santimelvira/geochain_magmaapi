@@ -3,12 +3,16 @@
 
 :root {
   color-scheme: light;
+  --geochain-navy: #101d35;
+  --geochain-navy-secondary: #172b4d;
+  --geochain-blue: #2563eb;
+  --geochain-background: #f5f7fb;
 }
 
 body {
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
-  background-color: #f8fafc;
+  background-color: var(--geochain-background);
   color: #0f172a;
 }
 
@@ -17,4 +21,12 @@ body {
   height: 100%;
   z-index: 10;
   font-family: inherit;
+}
+
+.leaflet-control-attribution {
+  font-size: 10px !important;
+}
+
+:focus-visible {
+  scroll-margin-block: 1rem;
 }

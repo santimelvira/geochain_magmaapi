@@ -1,318 +1,443 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
   ArrowRight,
   Building2,
   CheckCircle2,
+  ClipboardList,
   Map as MapIcon,
   Navigation,
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
-import { VOLCANO_LEVEL_MAP } from "@/constants/attribution";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/DataState";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionHeader } from "@/components/shared/SectionHeader";
+import { StatCard } from "@/components/shared/StatCard";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { ROAD_CATEGORY_LABELS, STUDY_AREA_PRESETS } from "@/constants/attribution";
+import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
 import type {
   DataAttribution,
   HazardFeedPayload,
+  NormalizedHazardEvent,
   OsmFacilitiesPayload,
+  PublicFacility,
   RoadConditionReport,
 } from "@/types";
+
+const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-600">
+      Memuat peta OpenStreetMap...
+    </div>
+  ),
+});
+
+interface SourceError {
+  source: string;
+  message: string;
+}
+
+function getEvents(feed: HazardFeedPayload | null): NormalizedHazardEvent[] {
+  if (!feed) return [];
+  return [
+    ...feed.volcanoes,
+    ...feed.eruptions,
+    ...feed.earthquakes,
+    ...feed.groundMovements,
+  ].sort((a, b) => {
+    const timeA = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+    const timeB = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+    return timeB - timeA;
+  });
+}
+
+function formatDate(value: string | null | undefined): string {
+  if (!value) return "Waktu tidak tersedia";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Waktu tidak tersedia";
+  return new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(date) + " WIB";
+}
+
+function eventCategoryLabel(category: NormalizedHazardEvent["category"]): string {
+  const labels: Record<NormalizedHazardEvent["category"], string> = {
+    volcano: "Gunung api",
+    eruption: "Letusan",
+    earthquake: "Gempa bumi",
+    ground_movement: "Gerakan tanah",
+  };
+  return labels[category];
+}
+
+function facilityCount(
+  facilities: PublicFacility[] | undefined,
+  category: PublicFacility["category"]
+): number | string {
+  return facilities ? facilities.filter((facility) => facility.category === category).length : "—";
+}
 
 export default function DashboardPage() {
   const [feed, setFeed] = useState<HazardFeedPayload | null>(null);
   const [attribution, setAttribution] = useState<DataAttribution | null>(null);
-  const [reports, setReports] = useState<RoadConditionReport[]>([]);
+  const [reports, setReports] = useState<RoadConditionReport[] | null>(null);
   const [osm, setOsm] = useState<OsmFacilitiesPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [sourceErrors, setSourceErrors] = useState<SourceError[]>([]);
 
-  async function loadAll() {
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
-    setError(null);
-    try {
-      const [magmaRes, repRes, osmRes] = await Promise.all([
-        fetch("/api/magma", { cache: "no-store" }),
-        fetch("/api/reports", { cache: "no-store" }),
-        fetch("/api/osm?studyAreaId=merapi-diy-jateng", { cache: "no-store" }),
-      ]);
+    setSourceErrors([]);
+    const [magmaResult, reportsResult, osmResult] = await Promise.allSettled([
+      fetchApiEnvelope<HazardFeedPayload>("/api/magma", signal),
+      fetchApiEnvelope<RoadConditionReport[]>("/api/reports", signal),
+      fetchApiEnvelope<OsmFacilitiesPayload>(
+        `/api/osm?studyAreaId=${encodeURIComponent(STUDY_AREA_PRESETS[0].id)}`,
+        signal
+      ),
+    ]);
 
-      const magmaJson = await magmaRes.json();
-      if (magmaJson.success && magmaJson.data) {
-        setFeed(magmaJson.data);
-        setAttribution(magmaJson.attribution ?? null);
-      } else {
-        setError(magmaJson.error || "Gagal memuat data resmi MAGMA.");
-      }
+    if (signal?.aborted) return;
 
-      const repJson = await repRes.json();
-      if (repJson.success && Array.isArray(repJson.data)) {
-        setReports(repJson.data);
-      }
-
-      const osmJson = await osmRes.json();
-      if (osmJson.success && osmJson.data) {
-        setOsm(osmJson.data);
-      }
-    } catch {
-      setError("Tidak dapat terhubung ke API backend GEOCHAIN.");
-    } finally {
-      setLoading(false);
+    const errors: SourceError[] = [];
+    if (magmaResult.status === "fulfilled") {
+      setFeed(magmaResult.value.data);
+      setAttribution(magmaResult.value.attribution ?? null);
+    } else {
+      errors.push({
+        source: "MAGMA",
+        message: getErrorMessage(magmaResult.reason, "Gagal memuat data kejadian."),
+      });
     }
-  }
 
-  useEffect(() => {
-    loadAll();
+    if (reportsResult.status === "fulfilled") {
+      setReports(reportsResult.value.data);
+    } else {
+      errors.push({
+        source: "laporan jalan",
+        message: getErrorMessage(reportsResult.reason, "Gagal memuat laporan jalan."),
+      });
+    }
+
+    if (osmResult.status === "fulfilled") {
+      setOsm(osmResult.value.data);
+    } else {
+      errors.push({
+        source: "infrastruktur",
+        message: getErrorMessage(osmResult.reason, "Gagal memuat data fasilitas."),
+      });
+    }
+
+    setSourceErrors(errors);
+    setLoading(false);
   }, []);
 
-  const elevatedVolcanoes =
-    feed?.volcanoes.filter((v) => (v.officialLevel ?? 1) >= 2) ?? [];
-  const verifiedClosures = reports.filter((r) => r.status === "Verified");
-  const pendingReports = reports.filter(
-    (r) => r.status === "Pending" || r.status === "Needs Confirmation"
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAll(controller.signal);
+    return () => controller.abort();
+  }, [loadAll]);
+
+  const events = useMemo(() => getEvents(feed), [feed]);
+  const recentEvents = events.slice(0, 4);
+  const recentReports = useMemo(
+    () =>
+      [...(reports ?? [])]
+        .sort((a, b) => Date.parse(b.reportedAt) - Date.parse(a.reportedAt))
+        .slice(0, 5),
+    [reports]
   );
-  const exposedFacilities =
-    osm?.facilities.filter(
-      (f) => f.exposureLevel === "high_proximity" || f.exposureLevel === "watch"
-    ) ?? [];
+  const verifiedCount = reports?.filter((report) => report.status === "Verified").length;
+  const inspectionCount = reports?.filter(
+    (report) => report.status === "Pending" || report.status === "Needs Confirmation"
+  ).length;
+  const studyArea = STUDY_AREA_PRESETS[0];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Dashboard Komando Tanggap Darurat
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Ringkasan kejadian geologi resmi MAGMA Indonesia, keterpaparan fasilitas vital,
-            status akses jalan terverifikasi, serta kesiapan rute evakuasi dan distribusi bantuan.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={loadAll}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Muat Ulang Data
-        </button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Overview · Emergency Operations"
+        title="Dashboard Komando Tanggap Darurat"
+        description="Pantau kejadian geologi, laporan akses, dan fasilitas dari data yang tersedia. Informasi ini mendukung keputusan petugas dan bukan jaminan keselamatan rute."
+        action={
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+          >
+            <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            Muat ulang
+          </button>
+        }
+      />
 
       <AttributionBanner attribution={attribution} />
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
+      {sourceErrors.length > 0 && (
+        <div className="space-y-2">
+          {sourceErrors.map((error) => (
+            <ErrorState
+              key={error.source}
+              title={`Data ${error.source} tidak tersedia`}
+              description={error.message}
+              onRetry={() => void loadAll()}
+            />
+          ))}
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Gunung Api Level II–IV</span>
-            <Activity className="h-4 w-4 text-orange-600" />
-          </div>
-          <div className="mt-2 text-3xl font-bold text-slate-900">
-            {loading ? "—" : elevatedVolcanoes.length}
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Dari {feed?.volcanoes.length ?? 0} gunung api terpantau MAGMA
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Kejadian Terkini (VEN / Gempa / Longsor)</span>
-            <AlertTriangle className="h-4 w-4 text-red-600" />
-          </div>
-          <div className="mt-2 text-3xl font-bold text-slate-900">
-            {loading
-              ? "—"
-              : (feed?.eruptions.length ?? 0) +
-                (feed?.earthquakes.length ?? 0) +
-                (feed?.groundMovements.length ?? 0)}
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            {feed?.eruptions.length ?? 0} letusan · {feed?.earthquakes.length ?? 0} gempa ·{" "}
-            {feed?.groundMovements.length ?? 0} gerakan tanah
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Penutupan Jalan Terverifikasi</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <div className="mt-2 text-3xl font-bold text-slate-900">{verifiedClosures.length}</div>
-          <p className="mt-1 text-xs text-slate-500">
-            {pendingReports.length} laporan menunggu verifikasi Pusdalops
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Fasilitas Vital Area Studi</span>
-            <Building2 className="h-4 w-4 text-blue-600" />
-          </div>
-          <div className="mt-2 text-3xl font-bold text-slate-900">
-            {osm?.facilities.length ?? 0}
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            {exposedFacilities.length} dalam zona proksimitas (indikatif)
-          </p>
-        </div>
-      </div>
-
-      {/* Quick Action Modules */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Link
+      <section aria-label="Statistik ringkasan" className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+        <StatCard
+          label="Kejadian bencana"
+          value={feed ? events.length : "—"}
+          detail={feed ? "Kejadian geologi pada feed MAGMA yang diterima" : "Data kejadian belum tersedia"}
+          icon={Activity}
+          tone="red"
           href="/map"
-          className="group rounded-xl border border-slate-200 bg-white p-5 transition hover:border-blue-400 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <MapIcon className="h-6 w-6 text-blue-600" />
-            <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600" />
-          </div>
-          <h2 className="mt-3 text-base font-bold text-slate-900">
-            Peta GIS &amp; Cek KRB Resmi
-          </h2>
-          <p className="mt-1 text-xs text-slate-600">
-            Visualisasi kejadian MAGMA, fasilitas vital OSM, hambatan jalan, serta klik titik
-            peta untuk cek zona KRB resmi PVMBG.
-          </p>
-        </Link>
+        />
+        <StatCard
+          label="Laporan kondisi jalan"
+          value={reports ? reports.length : "—"}
+          detail={reports ? "Laporan yang tersedia pada GeoTrust" : "Data laporan belum tersedia"}
+          icon={ClipboardList}
+          tone="blue"
+          href="/geotrust"
+        />
+        <StatCard
+          label="Laporan terverifikasi"
+          value={verifiedCount ?? "—"}
+          detail="Hanya laporan Verified yang dapat menjadi dasar penghindaran"
+          icon={CheckCircle2}
+          tone="green"
+          href="/geotrust"
+        />
+        <StatCard
+          label="Akses perlu diperiksa"
+          value={inspectionCount ?? "—"}
+          detail="Jumlah laporan Pending atau Needs Confirmation, bukan jumlah segmen jalan"
+          icon={ShieldAlert}
+          tone="amber"
+          href="/geotrust"
+        />
+      </section>
 
-        <Link
-          href="/georoute"
-          className="group rounded-xl border border-slate-200 bg-white p-5 transition hover:border-teal-500 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <Navigation className="h-6 w-6 text-teal-600" />
-            <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-teal-600" />
-          </div>
-          <h2 className="mt-3 text-base font-bold text-slate-900">
-            GeoRoute Evakuasi &amp; Logistik
-          </h2>
-          <p className="mt-1 text-xs text-slate-600">
-            Rencanakan rute armada evakuasi, ambulans, dan distribusi bantuan dengan evaluasi
-            penutupan jalan terverifikasi.
-          </p>
-        </Link>
-
-        <Link
-          href="/verification"
-          className="group rounded-xl border border-slate-200 bg-white p-5 transition hover:border-amber-500 hover:shadow-sm"
-        >
-          <div className="flex items-center justify-between">
-            <ShieldAlert className="h-6 w-6 text-amber-600" />
-            <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-amber-600" />
-          </div>
-          <h2 className="mt-3 text-base font-bold text-slate-900">
-            Antrean Verifikasi Akses Jalan
-          </h2>
-          <p className="mt-1 text-xs text-slate-600">
-            Tinjau laporan petugas lapangan dan tetapkan status Verified sebelum dipakai pada
-            penghindaran rute otomatis.
-          </p>
-        </Link>
-      </div>
-
-      {/* Ringkasan Tingkat Aktivitas Gunung Api Resmi */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              Ringkasan Tingkat Aktivitas Gunung Api (Resmi MAGMA)
-            </h2>
-            <Link href="/hazards" className="text-xs font-medium text-blue-700 hover:underline">
-              Lihat Semua →
-            </Link>
-          </div>
-          <div className="mt-3 space-y-2.5">
-            {(feed?.statusSummary ?? []).length === 0 ? (
-              <p className="text-xs text-slate-500">
-                {loading ? "Memuat data status gunung api..." : "Data status belum tersedia."}
-              </p>
-            ) : (
-              feed?.statusSummary
-                .slice()
-                .sort((a, b) => b.level - a.level)
-                .map((grp) => {
-                  const style = VOLCANO_LEVEL_MAP[grp.level];
-                  return (
-                    <div
-                      key={grp.level}
-                      className="rounded-lg border border-slate-100 bg-slate-50 p-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span
-                          className={`rounded border px-2 py-0.5 text-xs font-semibold ${
-                            style?.badgeClass ?? "bg-slate-100 text-slate-800"
-                          }`}
-                        >
-                          {grp.status}
-                        </span>
-                        <span className="text-xs font-bold text-slate-700">
-                          {grp.jumlah} Gunung Api
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-xs text-slate-600 line-clamp-2">
-                        {grp.daftar_gunungapi.join(", ")}
-                      </p>
-                    </div>
-                  );
-                })
+      <section className="grid gap-5 2xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.9fr)]">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <SectionHeader
+            title="Ikhtisar peta"
+            description={`${studyArea.name} · Peta dan marker memakai sumber yang tersedia`}
+            action={
+              <Link
+                href="/map"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900"
+              >
+                Buka peta <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </Link>
+            }
+          />
+          <div className="relative mt-4 h-[300px] overflow-hidden rounded-lg border border-slate-200 sm:h-[360px]">
+            <GeoChainMap
+              center={studyArea.center}
+              zoom={studyArea.zoom - 1}
+              hazards={events}
+              facilities={osm?.facilities ?? []}
+              reports={reports ?? []}
+              heightClass="h-full"
+              showRouteLegend={false}
+            />
+            {loading && (
+              <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 text-xs font-medium text-slate-700 shadow-sm">
+                Memuat data GEOCHAIN...
+              </div>
             )}
           </div>
-        </section>
+          <p className="mt-2 text-[11px] leading-5 text-slate-500">
+            Basemap © OpenStreetMap contributors. Kedekatan marker kejadian tidak membuktikan
+            kondisi kerusakan jalan.
+          </p>
+        </div>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              Status Laporan Kondisi Jalan Terbaru
-            </h2>
-            <Link
-              href="/geotrust/report"
-              className="text-xs font-medium text-blue-700 hover:underline"
-            >
-              + Catat Kondisi Jalan
-            </Link>
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <SectionHeader
+            title="Ikhtisar kejadian terbaru"
+            description="Informasi resmi ditampilkan sesuai data sumber yang diterima."
+            action={
+              <Link href="/map" className="text-xs font-semibold text-blue-700 hover:text-blue-900">
+                Peta <ArrowRight aria-hidden="true" className="inline h-3.5 w-3.5" />
+              </Link>
+            }
+          />
+          <div className="mt-4 space-y-3">
+            {loading && !feed ? (
+              <LoadingState title="Memuat kejadian" description="Menghubungi layanan data GEOCHAIN." />
+            ) : sourceErrors.some((error) => error.source === "MAGMA") && !feed ? (
+              <EmptyState
+                title="Data kejadian tidak tersedia"
+                description="Coba muat ulang setelah layanan MAGMA dapat diakses."
+              />
+            ) : recentEvents.length === 0 ? (
+              <EmptyState
+                title="Belum ada kejadian untuk ditampilkan"
+                description="Feed yang diterima tidak berisi kejadian pada saat ini."
+              />
+            ) : (
+              recentEvents.map((event) => (
+                <article key={`${event.category}-${event.id}`} className="rounded-lg border border-slate-200 p-3.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{event.title}</p>
+                      <p className="mt-1 text-xs text-slate-600">{event.region}</p>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700">
+                      {eventCategoryLabel(event.category)}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>{formatDate(event.publishedAt)}</span>
+                    <span className="font-medium text-slate-600">Sumber: MAGMA Indonesia, PVMBG</span>
+                  </div>
+                  <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-600">
+                    {event.summary || event.officialStatus}
+                  </p>
+                </article>
+              ))
+            )}
           </div>
-          <div className="mt-3 space-y-2.5">
-            {reports.slice(0, 5).map((rep) => (
-              <div
-                key={rep.id}
-                className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs"
+        </div>
+      </section>
+
+      <section className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <SectionHeader
+            title="Laporan kondisi jalan terbaru"
+            description="Laporan yang belum diverifikasi adalah peringatan, bukan penutupan resmi."
+            action={
+              <Link
+                href="/geotrust"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-900">{rep.roadName}</span>
-                  <span
-                    className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                      rep.status === "Verified"
-                        ? "bg-red-100 text-red-800"
-                        : rep.status === "Pending" || rep.status === "Needs Confirmation"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-slate-200 text-slate-700"
-                    }`}
-                  >
-                    {rep.status}
-                  </span>
-                </div>
-                <p className="mt-1 text-slate-600 line-clamp-2">{rep.description}</p>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {rep.reportedBy.agency} · Radius terdampak ~{rep.affectedRadiusM} m
-                </p>
-              </div>
-            ))}
+                Buka GeoTrust <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </Link>
+            }
+          />
+          <div className="mt-4 space-y-2.5">
+            {loading && reports === null ? (
+              <LoadingState title="Memuat laporan" />
+            ) : reports === null ? (
+              <EmptyState title="Laporan belum tersedia" description="Layanan laporan tidak dapat dimuat." />
+            ) : recentReports.length === 0 ? (
+              <EmptyState title="Belum ada laporan kondisi jalan" />
+            ) : (
+              recentReports.map((report, index) => (
+                <Link
+                  key={report.id}
+                  href="/geotrust"
+                  className={`block rounded-lg border p-3.5 transition hover:border-blue-300 hover:bg-blue-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                    index === 0 ? "border-blue-200 bg-blue-50/50" : "border-slate-200"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-slate-900">{report.roadName}</p>
+                      {report.status === "Pending" && (
+                        <span className="shrink-0 rounded-full bg-blue-700 px-2 py-0.5 text-[9px] font-bold tracking-wide text-white">
+                          NEW
+                        </span>
+                      )}
+                    </div>
+                    <StatusBadge status={report.status} />
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-600">{report.description}</p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>
+                      {report.reportedBy.name} · {report.reportedBy.agency}
+                    </span>
+                    <span>
+                      {ROAD_CATEGORY_LABELS[report.category] ?? report.category} ·{" "}
+                      {formatDate(report.reportedAt)}
+                    </span>
+                  </div>
+                </Link>
+              ))
+            )}
           </div>
-        </section>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <SectionHeader
+            title="Ringkasan infrastruktur"
+            description="Jumlah fasilitas berdasarkan data yang diterima dari area studi."
+            action={
+              <Link href="/infrastructure" className="text-xs font-semibold text-blue-700 hover:text-blue-900">
+                Lihat fasilitas <ArrowRight aria-hidden="true" className="inline h-3.5 w-3.5" />
+              </Link>
+            }
+          />
+          {loading && !osm ? (
+            <div className="mt-4">
+              <LoadingState title="Memuat fasilitas" />
+            </div>
+          ) : !osm ? (
+            <div className="mt-4">
+              <EmptyState title="Data fasilitas belum tersedia" description="Jumlah fasilitas tidak ditampilkan tanpa data sumber." />
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <FacilityMetric label="Rumah sakit" value={facilityCount(osm.facilities, "hospital")} icon={Building2} />
+              <FacilityMetric label="Puskesmas / klinik" value={facilityCount(osm.facilities, "clinic")} icon={Activity} />
+              <FacilityMetric label="Pos pemadam" value={facilityCount(osm.facilities, "fire_station")} icon={ShieldAlert} />
+              <FacilityMetric label="Fasilitas SAR" value="—" icon={Navigation} detail="Kategori belum tersedia pada kontrak fasilitas" />
+            </div>
+          )}
+          {osm && (
+            <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+              Sumber: <span className="font-semibold">{osm.source}</span>
+              {osm.isFallback && (
+                <span className="ml-1 font-semibold text-amber-700">· fallback, bukan data OSM langsung</span>
+              )}
+            </p>
+          )}
+          {sourceErrors.length > 0 && (
+            <p className="mt-3 flex items-center gap-1.5 text-[11px] text-amber-800">
+              <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
+              Sebagian sumber data belum tersedia.
+            </p>
+          )}
+        </div>
+      </section>
+
+    </div>
+  );
+}
+
+interface FacilityMetricProps {
+  label: string;
+  value: number | string;
+  icon: typeof Building2;
+  detail?: string;
+}
+
+function FacilityMetric({ label, value, icon: Icon, detail }: FacilityMetricProps) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+        <Icon aria-hidden="true" className="h-4 w-4 text-blue-700" />
+        {label}
       </div>
+      <p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{value}</p>
+      {detail && <p className="mt-1 text-[10px] leading-4 text-slate-500">{detail}</p>}
     </div>
   );
 }
