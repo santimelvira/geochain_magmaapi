@@ -29,13 +29,22 @@ function statusBadgeClass(status: RoadConditionReport["status"]) {
   return "bg-slate-200 text-slate-700 border-slate-300";
 }
 
+function parseCoordinateInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "-" || trimmed === "+" || trimmed === "." || trimmed === "-.") {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export default function GeoTrustReportPage() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [roadName, setRoadName] = useState("");
   const [category, setCategory] = useState<RoadReportCategory>("road_closed");
   const [severity, setSeverity] = useState<RoadReportSeverity>("high");
-  const [lat, setLat] = useState(-7.6592);
-  const [lng, setLng] = useState(110.3725);
+  const [lat, setLat] = useState("");
+  const [lng, setLng] = useState("");
   const [affectedRadiusM, setAffectedRadiusM] = useState(300);
   const [validHours, setValidHours] = useState(12);
   const [description, setDescription] = useState("");
@@ -89,14 +98,28 @@ export default function GeoTrustReportPage() {
   }, []);
 
   function handlePickCoord(coord: Coordinate) {
-    setLat(coord.lat);
-    setLng(coord.lng);
+    setLat(String(coord.lat));
+    setLng(String(coord.lng));
   }
+
+  const parsedLat = parseCoordinateInput(lat);
+  const parsedLng = parseCoordinateInput(lng);
+  const selectedCoord: Coordinate | null =
+    parsedLat !== null && parsedLng !== null ? { lat: parsedLat, lng: parsedLng } : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
     setMessage(null);
+
+    if (parsedLat === null || parsedLng === null) {
+      setMessage({
+        type: "err",
+        text: "Pilih titik lokasi di peta atau isi koordinat latitude dan longitude yang valid sebelum mengirim laporan.",
+      });
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const res = await fetch("/api/reports", {
         method: "POST",
@@ -105,7 +128,7 @@ export default function GeoTrustReportPage() {
           roadName,
           category,
           severity,
-          coordinate: { lat: Number(lat), lng: Number(lng) },
+          coordinate: { lat: parsedLat, lng: parsedLng },
           affectedRadiusM: Number(affectedRadiusM),
           validHours: Number(validHours),
           description,
@@ -121,6 +144,8 @@ export default function GeoTrustReportPage() {
         });
         setRoadName("");
         setDescription("");
+        setLat("");
+        setLng("");
         await loadReports();
       }
     } catch {
@@ -197,8 +222,8 @@ export default function GeoTrustReportPage() {
                   key={p.id}
                   type="button"
                   onClick={() => {
-                    setLat(p.center.lat);
-                    setLng(p.center.lng);
+                    setLat(String(p.center.lat));
+                    setLng(String(p.center.lng));
                   }}
                   className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100"
                 >
@@ -214,18 +239,45 @@ export default function GeoTrustReportPage() {
             </label>
             <div className="mt-1.5">
               <GeoChainMap
-                center={{ lat, lng }}
+                center={selectedCoord ?? STUDY_AREA_PRESETS[0].center}
                 zoom={12}
                 reports={reports}
-                selectedOrigin={{ lat, lng }}
+                selectedOrigin={selectedCoord}
                 onMapClick={handlePickCoord}
                 heightClass="h-[230px]"
                 showRouteLegend={false}
               />
             </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                inputMode="decimal"
+                value={lat}
+                onChange={(e) => setLat(e.target.value)}
+                placeholder="Latitude (contoh: -7.6592)"
+                aria-label="Latitude Lokasi"
+                className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={lng}
+                onChange={(e) => setLng(e.target.value)}
+                placeholder="Longitude (contoh: 110.3725)"
+                aria-label="Longitude Lokasi"
+                className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+              />
+            </div>
             <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
-              <MapPin className="h-3 w-3" /> Koordinat terpilih: <code>{lat}</code>,{" "}
-              <code>{lng}</code>
+              <MapPin className="h-3 w-3" />{" "}
+              {selectedCoord ? (
+                <>
+                  Koordinat terpilih: <code>{selectedCoord.lat}</code>,{" "}
+                  <code>{selectedCoord.lng}</code>
+                </>
+              ) : (
+                "Belum ada lokasi terpilih. Klik peta atau isi koordinat terlebih dahulu."
+              )}
             </p>
           </div>
 

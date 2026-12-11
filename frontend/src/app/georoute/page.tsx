@@ -16,6 +16,7 @@ import {
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
 import { GeoRouteSkeleton, MapSkeleton, RouteResultsSkeleton } from "@/components/shared/Skeletons";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
+import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
 import type {
   Coordinate,
   DataAttribution,
@@ -61,6 +62,15 @@ function getRouteCardTheme(status: RouteCandidate["routeStatus"]) {
   };
 }
 
+function parseCoordinateInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "-" || trimmed === "+" || trimmed === "." || trimmed === "-.") {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function GeoRouteContent() {
   const searchParams = useSearchParams();
   const initialPreset = searchParams.get("preset") || STUDY_AREA_PRESETS[0].id;
@@ -70,17 +80,17 @@ function GeoRouteContent() {
   const qDestLat = searchParams.get("destLat");
   const qDestLng = searchParams.get("destLng");
 
-  const [originLat, setOriginLat] = useState(preset.defaultOrigin.coordinate.lat);
-  const [originLng, setOriginLng] = useState(preset.defaultOrigin.coordinate.lng);
+  const [originLat, setOriginLat] = useState(String(preset.defaultOrigin.coordinate.lat));
+  const [originLng, setOriginLng] = useState(String(preset.defaultOrigin.coordinate.lng));
   const [destLat, setDestLat] = useState(
     qDestLat && Number.isFinite(Number(qDestLat))
-      ? Number(qDestLat)
-      : preset.defaultDestination.coordinate.lat
+      ? String(Number(qDestLat))
+      : String(preset.defaultDestination.coordinate.lat)
   );
   const [destLng, setDestLng] = useState(
     qDestLng && Number.isFinite(Number(qDestLng))
-      ? Number(qDestLng)
-      : preset.defaultDestination.coordinate.lng
+      ? String(Number(qDestLng))
+      : String(preset.defaultDestination.coordinate.lng)
   );
   const [missionType, setMissionType] = useState<EmergencyMissionType>("evacuation");
   const [avoidVerified, setAvoidVerified] = useState(true);
@@ -88,6 +98,7 @@ function GeoRouteContent() {
 
   const [feed, setFeed] = useState<HazardFeedPayload | null>(null);
   const [reports, setReports] = useState<RoadConditionReport[]>([]);
+  const [dataErrors, setDataErrors] = useState<string[]>([]);
   const [plan, setPlan] = useState<RoutePlanResponse | null>(null);
   const [attribution, setAttribution] = useState<DataAttribution | null>(null);
   const [loading, setLoading] = useState(false);
@@ -137,40 +148,95 @@ function GeoRouteContent() {
       Number.isFinite(Number(qDestLng));
     const dLat = hasQueryDest ? Number(qDestLat) : preset.defaultDestination.coordinate.lat;
     const dLng = hasQueryDest ? Number(qDestLng) : preset.defaultDestination.coordinate.lng;
-    setOriginLat(oLat);
-    setOriginLng(oLng);
-    setDestLat(dLat);
-    setDestLng(dLng);
+    setOriginLat(String(oLat));
+    setOriginLng(String(oLng));
+    setDestLat(String(dLat));
+    setDestLng(String(dLng));
     calculateRoute(oLat, oLng, dLat, dLng, missionType, avoidVerified);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetId]);
 
   useEffect(() => {
-    Promise.all([
-      fetch("/api/magma", { cache: "no-store" }).then((r) => r.json()),
-      fetch("/api/reports", { cache: "no-store" }).then((r) => r.json()),
-    ]).then(([m, rep]) => {
-      if (m.success) {
-        setFeed(m.data);
-        setAttribution(m.attribution);
+    const controller = new AbortController();
+    setDataErrors([]);
+
+    Promise.allSettled([
+      fetchApiEnvelope<HazardFeedPayload>("/api/magma", controller.signal),
+      fetchApiEnvelope<RoadConditionReport[]>("/api/reports", controller.signal),
+    ]).then(([magmaResult, reportsResult]) => {
+      if (controller.signal.aborted) return;
+      const errs: string[] = [];
+
+      if (magmaResult.status === "fulfilled") {
+        setFeed(magmaResult.value.data);
+        if (magmaResult.value.attribution) setAttribution(magmaResult.value.attribution);
+      } else {
+        errs.push(
+          `Data MAGMA gagal dimuat: ${getErrorMessage(magmaResult.reason, "Gagal memuat data MAGMA.")}`
+        );
       }
-      if (rep.success) setReports(rep.data);
+
+      if (reportsResult.status === "fulfilled") {
+        setReports(reportsResult.value.data);
+      } else {
+        errs.push(
+          `Data laporan jalan gagal dimuat: ${getErrorMessage(reportsResult.reason, "Gagal memuat laporan jalan.")}`
+        );
+      }
+
+      setDataErrors(errs);
     });
+
+    return () => controller.abort();
   }, []);
+
+  const parsedOriginLat = parseCoordinateInput(originLat);
+  const parsedOriginLng = parseCoordinateInput(originLng);
+  const parsedDestLat = parseCoordinateInput(destLat);
+  const parsedDestLng = parseCoordinateInput(destLng);
+
+  const selectedOriginCoord: Coordinate | null =
+    parsedOriginLat !== null && parsedOriginLng !== null
+      ? { lat: parsedOriginLat, lng: parsedOriginLng }
+      : null;
+  const selectedDestCoord: Coordinate | null =
+    parsedDestLat !== null && parsedDestLng !== null
+      ? { lat: parsedDestLat, lng: parsedDestLng }
+      : null;
+
+  const mapCenter: Coordinate =
+    selectedOriginCoord && selectedDestCoord
+      ? {
+          lat: (selectedOriginCoord.lat + selectedDestCoord.lat) / 2,
+          lng: (selectedOriginCoord.lng + selectedDestCoord.lng) / 2,
+        }
+      : selectedOriginCoord ?? selectedDestCoord ?? preset.center;
 
   function handlePlanRoute(e: React.FormEvent) {
     e.preventDefault();
-    calculateRoute(originLat, originLng, destLat, destLng, missionType, avoidVerified);
+    if (!selectedOriginCoord || !selectedDestCoord) {
+      setPlan(null);
+      setError("Masukkan koordinat asal dan tujuan yang valid sebelum menghitung rute.");
+      return;
+    }
+    calculateRoute(
+      selectedOriginCoord.lat,
+      selectedOriginCoord.lng,
+      selectedDestCoord.lat,
+      selectedDestCoord.lng,
+      missionType,
+      avoidVerified
+    );
   }
 
   function handleMapClick(coord: Coordinate) {
     if (pickMode === "origin") {
-      setOriginLat(coord.lat);
-      setOriginLng(coord.lng);
+      setOriginLat(String(coord.lat));
+      setOriginLng(String(coord.lng));
       setPickMode(null);
     } else if (pickMode === "destination") {
-      setDestLat(coord.lat);
-      setDestLng(coord.lng);
+      setDestLat(String(coord.lat));
+      setDestLng(String(coord.lng));
       setPickMode(null);
     }
   }
@@ -220,6 +286,19 @@ function GeoRouteContent() {
           className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950"
         >
           Sebagian data MAGMA gagal dimuat. Daftar kejadian mungkin tidak lengkap.
+        </div>
+      )}
+
+      {dataErrors.length > 0 && (
+        <div role="alert" className="space-y-1.5">
+          {dataErrors.map((msg) => (
+            <div
+              key={msg}
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-900"
+            >
+              {msg}
+            </div>
+          ))}
         </div>
       )}
 
@@ -283,18 +362,18 @@ function GeoRouteContent() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input
-                type="number"
-                step="0.0001"
+                type="text"
+                inputMode="decimal"
                 value={originLat}
-                onChange={(e) => setOriginLat(Number(e.target.value))}
+                onChange={(e) => setOriginLat(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 aria-label="Origin Latitude"
               />
               <input
-                type="number"
-                step="0.0001"
+                type="text"
+                inputMode="decimal"
                 value={originLng}
-                onChange={(e) => setOriginLng(Number(e.target.value))}
+                onChange={(e) => setOriginLng(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 aria-label="Origin Longitude"
               />
@@ -325,18 +404,18 @@ function GeoRouteContent() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input
-                type="number"
-                step="0.0001"
+                type="text"
+                inputMode="decimal"
                 value={destLat}
-                onChange={(e) => setDestLat(Number(e.target.value))}
+                onChange={(e) => setDestLat(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 aria-label="Destination Latitude"
               />
               <input
-                type="number"
-                step="0.0001"
+                type="text"
+                inputMode="decimal"
                 value={destLng}
-                onChange={(e) => setDestLng(Number(e.target.value))}
+                onChange={(e) => setDestLng(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                 aria-label="Destination Longitude"
               />
@@ -384,13 +463,13 @@ function GeoRouteContent() {
             </div>
           )}
           <GeoChainMap
-            center={{ lat: (originLat + destLat) / 2, lng: (originLng + destLng) / 2 }}
+            center={mapCenter}
             zoom={11}
             hazards={hazards}
             reports={reports}
             routes={plan?.routes ?? []}
-            selectedOrigin={{ lat: originLat, lng: originLng }}
-            selectedDestination={{ lat: destLat, lng: destLng }}
+            selectedOrigin={selectedOriginCoord}
+            selectedDestination={selectedDestCoord}
             onMapClick={handleMapClick}
             heightClass="h-[510px]"
             showRouteLegend

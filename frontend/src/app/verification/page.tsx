@@ -19,6 +19,7 @@ export default function VerificationPage() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>("all");
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   async function loadReports() {
@@ -62,23 +63,34 @@ export default function VerificationPage() {
   }, []);
 
   async function handleAction(reportId: string, toStatus: VerificationStatus) {
+    if (submittingId !== null) return;
+    setSubmittingId(reportId);
     setFeedback(null);
-    const note = (notes[reportId] || "").trim() || `Status diperbarui menjadi ${toStatus}.`;
-    const res = await fetch("/api/verification", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reportId, toStatus, note }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setFeedback({ type: "err", text: json.error || "Gagal memperbarui verifikasi." });
-    } else {
-      setFeedback({
-        type: "ok",
-        text: `Status laporan ${reportId} berhasil diperbarui menjadi "${toStatus}".`,
+    try {
+      const note = (notes[reportId] || "").trim() || `Status diperbarui menjadi ${toStatus}.`;
+      const res = await fetch("/api/verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reportId, toStatus, note }),
       });
-      setNotes((prev) => ({ ...prev, [reportId]: "" }));
-      await loadReports();
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({ type: "err", text: json.error || "Gagal memperbarui verifikasi." });
+      } else {
+        setFeedback({
+          type: "ok",
+          text: `Status laporan ${reportId} berhasil diperbarui menjadi "${toStatus}".`,
+        });
+        setNotes((prev) => ({ ...prev, [reportId]: "" }));
+        await loadReports();
+      }
+    } catch {
+      setFeedback({
+        type: "err",
+        text: "Kesalahan jaringan saat memperbarui status verifikasi.",
+      });
+    } finally {
+      setSubmittingId(null);
     }
   }
 
@@ -257,7 +269,7 @@ export default function VerificationPage() {
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <input
                   type="text"
-                  disabled={!canVerify}
+                  disabled={!canVerify || submittingId !== null}
                   value={notes[rep.id] ?? ""}
                   onChange={(e) => setNotes((prev) => ({ ...prev, [rep.id]: e.target.value }))}
                   placeholder="Catatan keputusan verifikasi (tersimpan di audit trail)..."
@@ -265,7 +277,7 @@ export default function VerificationPage() {
                 />
                 <button
                   type="button"
-                  disabled={!canVerify}
+                  disabled={!canVerify || submittingId !== null}
                   onClick={() => handleAction(rep.id, "Verified")}
                   className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-45"
                 >
@@ -274,7 +286,7 @@ export default function VerificationPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={!canVerify}
+                  disabled={!canVerify || submittingId !== null}
                   onClick={() => handleAction(rep.id, "Needs Confirmation")}
                   className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-45"
                 >
@@ -283,7 +295,7 @@ export default function VerificationPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={!canVerify}
+                  disabled={!canVerify || submittingId !== null}
                   onClick={() => handleAction(rep.id, "Rejected")}
                   className="inline-flex items-center gap-1 rounded-xl bg-red-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-45"
                 >

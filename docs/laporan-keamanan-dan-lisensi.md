@@ -1,6 +1,6 @@
 # Laporan Pemindaian Keamanan Dependensi & Inventaris Lisensi Open-Source
 
-> Dihasilkan otomatis oleh `scripts/audit-and-compliance.mjs` pada `2026-12-11T07:35:07.666Z` untuk memenuhi **Bagian 6.5**, **Bagian 7.2**, dan **Bagian 10.7** *Peraturan & Ketentuan Teknis MAGMA API Hackathon 2026*.
+> Dihasilkan otomatis oleh `scripts/audit-and-compliance.mjs` pada `2026-12-11T08:23:53.451Z` untuk memenuhi **Bagian 6.5**, **Bagian 7.2**, dan **Bagian 10.7** *Peraturan & Ketentuan Teknis MAGMA API Hackathon 2026*.
 
 ## 1. Hasil Pemindaian Kebocoran Kredensial (Secret Scan)
 
