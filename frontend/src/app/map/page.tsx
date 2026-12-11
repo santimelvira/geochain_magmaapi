@@ -37,11 +37,12 @@ const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
 });
 
 const HAZARD_OPTIONS: { value: HazardCategory | "all"; label: string }[] = [
-  { value: "all", label: "Semua jenis kejadian" },
+  { value: "all", label: "Semua bencana geologi" },
   { value: "volcano", label: "Gunung api" },
   { value: "eruption", label: "Letusan" },
   { value: "earthquake", label: "Gempa bumi" },
-  { value: "ground_movement", label: "Gerakan tanah" },
+  { value: "tsunami", label: "Potensi tsunami" },
+  { value: "ground_movement", label: "Gerakan tanah / longsor" },
 ];
 
 const FACILITY_OPTIONS: { value: FacilityCategory | "all"; label: string }[] = [
@@ -423,19 +424,34 @@ export default function MapPage() {
                       <p className="mt-1">
                         {krbData.volcano
                           ? `${krbData.volcano.namobj ?? "Informasi tersedia"}${krbData.volcano.remark ? ` — ${krbData.volcano.remark}` : ""}`
-                          : "Tidak ada informasi KRB gunung api pada respons lokasi."}
+                          : "Tidak berada di zona KRB gunung api."}
                       </p>
+                      {krbData.volcano_advisory?.remark && (
+                        <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
+                          Overlay provisi (bukan level KRB): {krbData.volcano_advisory.remark}
+                        </p>
+                      )}
                     </div>
                     <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="font-semibold text-slate-900">Gerakan tanah</p>
+                      <p className="font-semibold text-slate-900">Gerakan tanah / tanah longsor</p>
                       <p className="mt-1">
                         {krbData.ground_movement?.unsur ?? "Informasi tidak tersedia"}
                       </p>
                     </div>
                     <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="font-semibold text-slate-900">Gempa bumi</p>
+                      <p className="font-semibold text-slate-900">KRB gempa bumi</p>
                       <p className="mt-1">
                         {krbData.earthquake?.kelas ?? "Informasi tidak tersedia"}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 p-3">
+                      <p className="font-semibold text-slate-900">KRB tsunami</p>
+                      <p className="mt-1">
+                        {krbData.tsunami
+                          ? `${krbData.tsunami.unsur ?? "Zona KRB Tsunami"}${
+                              krbData.tsunami.keterangan ? ` — ${krbData.tsunami.keterangan}` : ""
+                            }`
+                          : "Tidak berada di zona KRB tsunami yang terpetakan."}
                       </p>
                     </div>
                     <p className="flex items-start gap-1.5 text-[11px] leading-4 text-amber-800">

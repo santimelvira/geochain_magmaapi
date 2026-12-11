@@ -6,7 +6,11 @@ import {
   VOLCANO_LEVEL_MAP,
 } from "../constants/attribution";
 import { deleteCache, readCache, writeCache } from "../lib/cache/fileCache";
-import { parseRecommendedRadiusKm } from "../lib/geo/spatial";
+import {
+  detectOfficialTsunamiPotential,
+  parseLandslideVulnerabilityLevel,
+  parseRecommendedRadiusKm,
+} from "../lib/geo/spatial";
 import type {
   DataAttribution,
   HazardFeedPayload,
@@ -26,7 +30,7 @@ interface StoredMagmaToken {
 }
 
 const TOKEN_CACHE_KEY = "magma_bearer_token";
-const FEED_CACHE_KEY = "magma_hazard_feed_v2";
+const FEED_CACHE_KEY = "magma_hazard_feed_v3";
 const MAGMA_REQUEST_TIMEOUT_MS = 10_000;
 
 async function fetchWithTimeout(
@@ -267,13 +271,15 @@ function normalizeEarthquakes(rows: MagmaEarthquakeRaw[]): NormalizedHazardEvent
     if (lat === null || lng === null) continue;
     const mag = toNumber(eq.magnitude);
     const depth = toNumber(eq.kedalaman);
+    const hasTsunami = detectOfficialTsunamiPotential(eq.berpotensi_tsunami);
+    const magLabel = mag !== null ? `Magnitudo M ${mag}` : "Kajian Gempa Bumi";
     out.push({
       id: `eq-${eq.id}`,
-      category: "earthquake",
-      title: eq.judul || "Kajian Gempa Bumi",
+      category: hasTsunami ? "tsunami" : "earthquake",
+      title: eq.judul || "Kajian Gempa Bumi & Tsunami",
       region: eq.kota_terdekat || eq.lokasi || "Indonesia",
       coordinate: { lat, lng },
-      officialStatus: mag !== null ? `Magnitudo M ${mag}` : "Kajian Gempa Bumi",
+      officialStatus: hasTsunami ? `${magLabel} · Berpotensi Tsunami` : magLabel,
       officialLevel: null,
       publishedAt: eq.local_datetime || eq.date || null,
       summary: stripHtml(eq.deskripsi).slice(0, 360),
@@ -282,10 +288,13 @@ function normalizeEarthquakes(rows: MagmaEarthquakeRaw[]): NormalizedHazardEvent
       metadata: {
         magnitude: mag,
         depthKm: depth,
+        hasTsunamiPotential: hasTsunami,
         tsunamiPotential:
           eq.berpotensi_tsunami === null || eq.berpotensi_tsunami === undefined
             ? null
-            : String(eq.berpotensi_tsunami),
+            : hasTsunami
+              ? "Berpotensi Tsunami"
+              : "Tidak Berpotensi Tsunami",
       },
     });
   }
@@ -299,20 +308,31 @@ function normalizeGroundMovements(rows: MagmaGroundMovementRaw[]): NormalizedHaz
     const lng = toNumber(gm.longitude);
     if (lat === null || lng === null) continue;
     const regionParts = [gm.kecamatan, gm.kabupaten_kota, gm.provinsi].filter(Boolean);
+    const vulnText = stripHtml(gm.kerentanan);
+    const landslideLevel = parseLandslideVulnerabilityLevel(vulnText);
+    const levelSuffix =
+      landslideLevel === "tinggi"
+        ? " (Kerentanan Tinggi)"
+        : landslideLevel === "menengah"
+          ? " (Kerentanan Menengah)"
+          : landslideLevel === "rendah"
+            ? " (Kerentanan Rendah)"
+            : "";
     out.push({
       id: `gm-${gm.id}`,
       category: "ground_movement",
-      title: gm.judul || "Tanggapan Gerakan Tanah",
+      title: gm.judul || "Tanggapan Gerakan Tanah / Longsor",
       region: regionParts.join(", ") || "Indonesia",
       coordinate: { lat, lng },
-      officialStatus: "Tanggapan Gerakan Tanah",
+      officialStatus: `Gerakan Tanah / Longsor${levelSuffix}`,
       officialLevel: null,
       publishedAt: gm.iso_datetime || gm.local_datetime || gm.updated_at || null,
       summary: stripHtml(gm.deskripsi).slice(0, 360),
       officialRecommendation: stripHtml(gm.rekomendasi) || null,
       sourceUrl: gm.url || `${MAGMA_OFFICIAL_URL}/v1/gerakan-tanah`,
       metadata: {
-        vulnerability: stripHtml(gm.kerentanan).slice(0, 220) || null,
+        vulnerability: vulnText.slice(0, 220) || null,
+        landslideLevel,
       },
     });
   }

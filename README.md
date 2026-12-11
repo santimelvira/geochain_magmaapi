@@ -13,6 +13,7 @@ GEOCHAIN direncanakan sebagai platform pendukung keputusan berbasis GIS untuk me
 Dokumentasi proyek dipisahkan berdasarkan topik:
 
 - [Arsitektur, fitur, teknologi, dan batasan sistem](docs/arsitektur.md)
+- [Logika GIS, analisis spasial, state machine verifikasi, & pengujian](docs/logika-gis-dan-verifikasi.md)
 - [Panduan pengembangan, struktur repository, dan setup](docs/pengembangan.md)
 - [Kontrak domain TypeScript, API internal, dan skrip otomatisasi](docs/kontrak-api-dan-domain.md)
 - [Pembagian tanggung jawab tim dan linimasa tiga hari](docs/tim-dan-linimasa.md)

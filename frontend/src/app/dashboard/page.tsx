@@ -75,7 +75,8 @@ function eventCategoryLabel(category: NormalizedHazardEvent["category"]): string
     volcano: "Gunung api",
     eruption: "Letusan",
     earthquake: "Gempa bumi",
-    ground_movement: "Gerakan tanah",
+    tsunami: "Gempa & potensi tsunami",
+    ground_movement: "Gerakan tanah / longsor",
   };
   return labels[category];
 }

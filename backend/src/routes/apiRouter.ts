@@ -8,7 +8,16 @@ import {
   safeEqual,
   writeSessionCookie,
 } from "../lib/auth/session";
-import { evaluateFacilityExposure, haversineDistanceKm } from "../lib/geo/spatial";
+import {
+  buildFacilitiesGeoJson,
+  buildHazardsGeoJson,
+  buildRoadReportsGeoJson,
+} from "../lib/geo/geojson";
+import {
+  buildAvoidMultiPolygon,
+  evaluateFacilityExposure,
+  haversineDistanceKm,
+} from "../lib/geo/spatial";
 import {
   createRoadReportSchema,
   locationLookupSchema,
@@ -23,10 +32,12 @@ import {
   createRoadReport,
   getRoadReportById,
   listRoadReports,
-  ReportTransitionError,
   updateRoadReportVerification,
 } from "../services/reportStore";
-import { planEmergencyRoute, RoutingServiceError } from "../services/routingService";
+import {
+  planEmergencyRoute,
+  RoutingServiceError,
+} from "../services/routingService";
 import type { NormalizedHazardEvent } from "../types";
 
 export const apiRouter = Router();
@@ -302,33 +313,21 @@ apiRouter.post("/verification", (req: Request, res: Response) => {
     return;
   }
 
-  try {
-    const updated = updateRoadReportVerification({
-      ...parsed.data,
-      actor: user,
+  const outcome = updateRoadReportVerification({
+    ...parsed.data,
+    actor: user,
+  });
+
+  if (!outcome.ok) {
+    res.status(outcome.code === "not_found" ? 404 : 409).json({
+      success: false,
+      data: null,
+      error: outcome.message,
     });
-
-    if (!updated) {
-      res.status(404).json({
-        success: false,
-        data: null,
-        error: "Laporan tidak ditemukan.",
-      });
-      return;
-    }
-
-    res.json({ success: true, data: updated });
-  } catch (err) {
-    if (err instanceof ReportTransitionError) {
-      res.status(err.statusCode).json({
-        success: false,
-        data: null,
-        error: err.message,
-      });
-      return;
-    }
-    throw err;
+    return;
   }
+
+  res.json({ success: true, data: outcome.report });
 });
 
 // RESTful PATCH /api/reports/:id compatibility (mendukung sesi verifier maupun Bearer REVIEWER_TOKEN)
@@ -382,32 +381,85 @@ apiRouter.patch("/reports/:id", (req: Request, res: Response) => {
     agency: "Pusdalops BPBD",
   };
 
-  try {
-    const updated = updateRoadReportVerification({
-      ...parsed.data,
-      actor,
+  const outcome = updateRoadReportVerification({
+    ...parsed.data,
+    actor,
+  });
+
+  if (!outcome.ok) {
+    res.status(outcome.code === "not_found" ? 404 : 409).json({
+      success: false,
+      data: null,
+      error: outcome.message,
     });
+    return;
+  }
 
-    if (!updated) {
-      res.status(404).json({
-        success: false,
-        data: null,
-        error: "Laporan tidak ditemukan.",
-      });
-      return;
-    }
+  res.json({ success: true, data: outcome.report });
+});
 
-    res.json({ success: true, data: updated });
+// GeoJSON & Spatial Impact Summary Endpoint (Modul GIS RFC 7946)
+apiRouter.get("/geo/analysis", async (req: Request, res: Response) => {
+  const parsed = osmQuerySchema.safeParse({
+    studyAreaId: typeof req.query.studyAreaId === "string" ? req.query.studyAreaId : undefined,
+  });
+
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: "Parameter studyAreaId tidak valid.",
+    });
+    return;
+  }
+
+  try {
+    const [magma, osmPayload] = await Promise.all([
+      getMagmaHazardFeed(),
+      getStudyAreaFacilities(parsed.data.studyAreaId),
+    ]);
+
+    const allHazards = [
+      ...magma.data.volcanoes,
+      ...magma.data.eruptions,
+      ...magma.data.earthquakes,
+      ...magma.data.groundMovements,
+    ];
+    const evaluatedFacilities = osmPayload.facilities.map((f) =>
+      evaluateFacilityExposure(f, allHazards)
+    );
+    const reports = listRoadReports();
+    const avoidZones = buildAvoidMultiPolygon(reports);
+
+    res.json({
+      success: true,
+      data: {
+        studyAreaId: osmPayload.studyAreaId,
+        summary: {
+          totalHazards: allHazards.length,
+          elevatedVolcanoes: magma.data.volcanoes.filter((v) => (v.officialLevel ?? 1) >= 2).length,
+          totalFacilities: evaluatedFacilities.length,
+          highProximityFacilities: evaluatedFacilities.filter(
+            (f) => f.exposureLevel === "high_proximity"
+          ).length,
+          watchFacilities: evaluatedFacilities.filter((f) => f.exposureLevel === "watch").length,
+          activeVerifiedClosures: avoidZones.usedIds.length,
+          pendingReports: reports.filter(
+            (r) => r.status === "Pending" || r.status === "Needs Confirmation"
+          ).length,
+        },
+        layers: {
+          hazards: buildHazardsGeoJson(allHazards),
+          facilities: buildFacilitiesGeoJson(evaluatedFacilities),
+          roadReports: buildRoadReportsGeoJson(reports),
+          avoidMultiPolygon: avoidZones.polygons,
+        },
+      },
+      attribution: magma.attribution,
+    });
   } catch (err) {
-    if (err instanceof ReportTransitionError) {
-      res.status(err.statusCode).json({
-        success: false,
-        data: null,
-        error: err.message,
-      });
-      return;
-    }
-    throw err;
+    const message = err instanceof Error ? err.message : "Gagal menyusun analisis GeoJSON.";
+    res.status(502).json({ success: false, data: null, error: message });
   }
 });
 

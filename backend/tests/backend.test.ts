@@ -12,7 +12,6 @@ import {
 import { createRoadReportSchema, indonesiaCoordinateSchema } from "../src/lib/validation/schemas";
 import {
   createRoadReport,
-  ReportTransitionError,
   updateRoadReportVerification,
 } from "../src/services/reportStore";
 import { planEmergencyRoute, RoutingServiceError } from "../src/services/routingService";
@@ -151,23 +150,24 @@ test("updateRoadReportVerification rejects activating an Expired report", () => 
     });
 
     // Paksa status menjadi Expired terlebih dahulu
-    updateRoadReportVerification({
+    const expiredOutcome = updateRoadReportVerification({
       reportId: created.id,
       toStatus: "Expired",
       note: "Tandai kedaluwarsa untuk pengujian.",
       actor: mockVerifier,
     });
+    assert.equal(expiredOutcome.ok, true);
 
-    assert.throws(
-      () =>
-        updateRoadReportVerification({
-          reportId: created.id,
-          toStatus: "Verified",
-          note: "Coba aktifkan kembali.",
-          actor: mockVerifier,
-        }),
-      (err: unknown) => err instanceof ReportTransitionError && err.statusCode === 409
-    );
+    const reactivateOutcome = updateRoadReportVerification({
+      reportId: created.id,
+      toStatus: "Verified",
+      note: "Coba aktifkan kembali.",
+      actor: mockVerifier,
+    });
+    assert.equal(reactivateOutcome.ok, false);
+    if (!reactivateOutcome.ok) {
+      assert.equal(reactivateOutcome.code, "invalid_transition");
+    }
 
     assert.equal(fs.existsSync(tmpStoreFile), true);
   } finally {

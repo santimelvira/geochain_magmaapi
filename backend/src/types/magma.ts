@@ -106,7 +106,10 @@ export interface MagmaGroundMovementRaw {
   url?: string | null;
 }
 
-/** Raw shape: GET /api/public/geohazard/my-location?lat=&lng= */
+/**
+ * Raw shape: GET /api/public/geohazard/my-location?lat=&lng=
+ * Mencakup ke-4 bencana geologi resmi PVMBG: Gunung Api, Gerakan Tanah (Longsor), Gempa Bumi, dan Tsunami.
+ */
 export interface MagmaLocationAwareness {
   provinsi: string | null;
   kab_kota: string | null;
@@ -116,7 +119,11 @@ export interface MagmaLocationAwareness {
     remark?: string;
     indga?: number;
   } | null;
-  volcano_advisory: Record<string, unknown> | null;
+  volcano_advisory: {
+    namobj?: string;
+    remark?: string;
+    indga?: number;
+  } | null;
   ground_movement: {
     id?: number;
     unsur?: string;
@@ -129,13 +136,32 @@ export interface MagmaLocationAwareness {
     namobj?: string;
     krbid?: string;
   } | null;
-  tsunami: Record<string, unknown> | null;
+  tsunami: {
+    id?: number;
+    unsur?: string;
+    level?: string;
+    keterangan?: string;
+    desc?: string;
+    wilayah?: string;
+    tahun?: number | string;
+  } | null;
 }
 
-export type HazardCategory = "volcano" | "eruption" | "earthquake" | "ground_movement";
+export type HazardCategory =
+  | "volcano"
+  | "eruption"
+  | "earthquake"
+  | "tsunami"
+  | "ground_movement";
+
+export type LandslideVulnerabilityLevel =
+  | "tinggi"
+  | "menengah"
+  | "rendah"
+  | "sangat_rendah";
 
 /**
- * Kontrak domain terpadu untuk peta, Hazard Monitor, GeoRoute, dan analisis spasial.
+ * Kontrak domain terpadu untuk keempat bencana geologi (Gunung Api, Gempa Bumi, Tsunami, Gerakan Tanah/Longsor).
  * Status resmi MAGMA selalu disimpan apa adanya (verbatim) dan tidak boleh diubah/diprakirakan.
  */
 export interface NormalizedHazardEvent {
@@ -157,7 +183,9 @@ export interface NormalizedHazardEvent {
     magnitude?: number | null;
     depthKm?: number | null;
     tsunamiPotential?: string | null;
+    hasTsunamiPotential?: boolean;
     vulnerability?: string | null;
+    landslideLevel?: LandslideVulnerabilityLevel | null;
     recommendedRadiusKm?: number | null;
   };
 }
