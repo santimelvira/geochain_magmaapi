@@ -6,6 +6,7 @@ const env = getServerEnv();
 const app = express();
 
 app.disable("x-powered-by");
+app.set("trust proxy", env.trustProxy);
 
 // Security headers & CORS controlled strictly to configured frontend origin
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -17,7 +18,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   if (origin && origin === env.frontendOrigin) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
-    res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
 
@@ -28,43 +29,93 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// Simple in-memory rate limiter (120 requests/min per IP)
+// In-memory rate limiter dengan pembersihan otomatis
+const WINDOW_MS = 60_000;
+const MAX_GENERAL_REQUESTS = env.rateLimitMaxPerMinute;
+const MAX_LOGIN_REQUESTS = 15;
 const rateBucket = new Map<string, { count: number; resetAt: number }>();
-app.use((req: Request, res: Response, next: NextFunction) => {
-  const ip = req.ip || req.socket.remoteAddress || "unknown";
+
+const cleanupTimer = setInterval(() => {
   const now = Date.now();
-  const entry = rateBucket.get(ip);
+  for (const [key, entry] of rateBucket.entries()) {
+    if (now >= entry.resetAt) {
+      rateBucket.delete(key);
+    }
+  }
+}, WINDOW_MS);
+cleanupTimer.unref();
+
+function consumeRateBucket(bucketKey: string, limit: number): boolean {
+  const now = Date.now();
+  const entry = rateBucket.get(bucketKey);
 
   if (!entry || now >= entry.resetAt) {
-    rateBucket.set(ip, { count: 1, resetAt: now + 60_000 });
-    next();
-    return;
+    rateBucket.set(bucketKey, { count: 1, resetAt: now + WINDOW_MS });
+    return true;
   }
 
   entry.count += 1;
-  if (entry.count > 120) {
+  return entry.count <= limit;
+}
+
+// Batas umum per IP (dapat diatur lewat RATE_LIMIT_MAX_PER_MINUTE)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  if (!consumeRateBucket(`api:${ip}`, MAX_GENERAL_REQUESTS)) {
     res.status(429).json({
       success: false,
       error: "Terlalu banyak permintaan. Silakan coba kembali dalam beberapa saat.",
     });
     return;
   }
-
   next();
 });
 
 app.use(express.json({ limit: "256kb" }));
 
+// Batas khusus login (15/menit per kombinasi IP + email ter-normalisasi)
+app.use("/api/auth/login", (req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== "POST") {
+    next();
+    return;
+  }
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const normalizedEmail =
+    typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const loginKey = `login:${ip}:${normalizedEmail || "anonymous"}`;
+
+  if (!consumeRateBucket(loginKey, MAX_LOGIN_REQUESTS)) {
+    res.status(429).json({
+      success: false,
+      error: "Terlalu banyak percobaan login. Silakan tunggu 1 menit sebelum mencoba lagi.",
+    });
+    return;
+  }
+  next();
+});
+
 app.use("/api", apiRouter);
 
 // Global fallback error handler (tanpa membocorkan stack trace / secret)
-app.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const detail = err instanceof Error ? err.message : "Unknown error";
+  console.error(`[geochain-backend] Unhandled error on ${req.method} ${req.path}: ${detail}`);
   res.status(500).json({
     success: false,
     error: "Terjadi kesalahan internal pada server backend GEOCHAIN.",
   });
 });
 
-app.listen(env.port, () => {
+const server = app.listen(env.port, () => {
   console.log(`[geochain-backend] Running at http://localhost:${env.port}`);
 });
+
+function gracefulShutdown(signal: string) {
+  console.log(`[geochain-backend] Received ${signal}, shutting down...`);
+  server.close(() => {
+    process.exit(0);
+  });
+}
+
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));

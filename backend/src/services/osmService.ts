@@ -214,7 +214,18 @@ out center 60;
 
     writeCache(cacheKey, payload, 6 * 3600); // Cache 6 jam
     return payload;
-  } catch {
+  } catch (err) {
+    console.warn(
+      `[geochain-backend] Overpass gagal untuk area ${preset.id}: ${
+        err instanceof Error ? err.message : "unknown error"
+      }`
+    );
+
+    // Jika tersedia cache Overpass asli sebelumnya, pertahankan daripada menimpa dengan data sampel
+    if (cached.record && !cached.record.value.isFallback) {
+      return cached.record.value;
+    }
+
     const fallback: OsmFacilitiesPayload = {
       studyAreaId: preset.id,
       bbox: preset.bbox,

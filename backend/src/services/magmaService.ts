@@ -5,7 +5,7 @@ import {
   MAGMA_OFFICIAL_URL,
   VOLCANO_LEVEL_MAP,
 } from "../constants/attribution";
-import { readCache, writeCache } from "../lib/cache/fileCache";
+import { deleteCache, readCache, writeCache } from "../lib/cache/fileCache";
 import { parseRecommendedRadiusKm } from "../lib/geo/spatial";
 import type {
   DataAttribution,
@@ -138,12 +138,26 @@ async function getMagmaBearerToken(): Promise<string> {
       throw new Error("Respons login API MAGMA tidak menyertakan bearer token.");
     }
 
+function parseMagmaExpiryMs(expiredAt: string): number | null {
+  const trimmed = expiredAt.trim();
+  if (!trimmed) return null;
+  const candidate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? `${trimmed}T23:59:59Z`
+    : trimmed.includes(" ") && !trimmed.includes("T")
+      ? trimmed.replace(" ", "T")
+      : trimmed;
+  const ms = new Date(candidate).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
     // Simpan token hingga 12 jam (atau lebih pendek jika expired_at lebih dekat)
     let ttlSeconds = 12 * 3600;
     if (body.expired_at) {
-      const expMs = new Date(`${body.expired_at}T23:59:59Z`).getTime() - Date.now();
-      if (expMs > 60_000) {
-        ttlSeconds = Math.min(ttlSeconds, Math.floor(expMs / 1000));
+      const expEpoch = parseMagmaExpiryMs(body.expired_at);
+      if (expEpoch !== null) {
+        const expMs = expEpoch - Date.now();
+        if (expMs > 60_000) {
+          ttlSeconds = Math.min(ttlSeconds, Math.floor(expMs / 1000));
+        }
       }
     }
 
@@ -168,7 +182,7 @@ async function getMagmaBearerToken(): Promise<string> {
   }
 }
 
-async function fetchMagmaAuthJson<T>(endpointPath: string): Promise<T> {
+async function fetchMagmaAuthJson<T>(endpointPath: string, allowTokenRetry = true): Promise<T> {
   const env = getServerEnv();
   const token = await getMagmaBearerToken();
   const res = await fetchWithTimeout(`${env.magmaBaseUrl}${endpointPath}`, {
@@ -179,6 +193,12 @@ async function fetchMagmaAuthJson<T>(endpointPath: string): Promise<T> {
     },
     cache: "no-store",
   });
+
+  if (res.status === 401 && allowTokenRetry) {
+    console.warn(`[geochain-backend] Token MAGMA ditolak (401) pada ${endpointPath}; menyegarkan token...`);
+    deleteCache(TOKEN_CACHE_KEY);
+    return fetchMagmaAuthJson<T>(endpointPath, false);
+  }
 
   if (!res.ok) {
     throw new Error(`Permintaan ke ${endpointPath} gagal (HTTP ${res.status}).`);
@@ -478,24 +498,40 @@ export async function lookupMagmaLocationAwareness(
     lat
   )}&lng=${encodeURIComponent(lng)}`;
 
-  const res = await fetchWithTimeout(url, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-  });
+  try {
+    const res = await fetchWithTimeout(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
 
-  if (!res.ok) {
-    throw new Error(`Lookup lokasi KRB MAGMA gagal (HTTP ${res.status}).`);
+    if (!res.ok) {
+      throw new Error(`Lookup lokasi KRB MAGMA gagal (HTTP ${res.status}).`);
+    }
+
+    const body = (await res.json()) as { success?: boolean; data?: MagmaLocationAwareness };
+    if (!body.data) {
+      throw new Error("Respons lookup lokasi KRB MAGMA tidak valid.");
+    }
+
+    const saved = writeCache(key, body.data, 1800); // cache 30 menit (poligon KRB relatif statis)
+    return {
+      data: body.data,
+      attribution: buildAttribution(saved.fetchedAt, saved.expiresAt, false, false, saved.fetchedAt),
+    };
+  } catch (err) {
+    if (cached.record) {
+      return {
+        data: cached.record.value,
+        attribution: buildAttribution(
+          cached.record.fetchedAt,
+          cached.record.expiresAt,
+          true,
+          true,
+          cached.record.fetchedAt
+        ),
+      };
+    }
+    throw err;
   }
-
-  const body = (await res.json()) as { success?: boolean; data?: MagmaLocationAwareness };
-  if (!body.data) {
-    throw new Error("Respons lookup lokasi KRB MAGMA tidak valid.");
-  }
-
-  const saved = writeCache(key, body.data, 1800); // cache 30 menit (poligon KRB relatif statis)
-  return {
-    data: body.data,
-    attribution: buildAttribution(saved.fetchedAt, saved.expiresAt, false, false, saved.fetchedAt),
-  };
 }

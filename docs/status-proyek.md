@@ -37,5 +37,6 @@
   - `frontend/src/app/verification/page.tsx`
   - `frontend/src/app/map/page.tsx`
   - `frontend/src/app/geotrust/report/page.tsx`
+- **Batasan detour fallback OSRM (`routingService.ts`):** Saat menggunakan fallback OSRM, titik putar (*detour waypoint*) hanya dihitung berdasarkan penutupan `Verified` pertama (`hitClosures[0]`). Apabila terdapat dua atau lebih penutupan berdekatan pada koridor yang sama, fallback OSRM dapat gagal menemukan rute bebas hambatan meskipun kandidat detour tetap dicek ulang terhadap seluruh penutupan aktif.
 
 Lihat detail kontrak dan cara menjalankan di [kontrak-api-dan-domain.md](kontrak-api-dan-domain.md).

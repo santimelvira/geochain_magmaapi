@@ -9,7 +9,10 @@ import type {
   VerificationStatus,
 } from "../types";
 
-const STORE_FILE = path.join(process.cwd(), ".cache", "road_reports_v2.json");
+function getStoreFilePath(): string {
+  const custom = process.env.REPORT_STORE_FILE?.trim();
+  return custom || path.join(process.cwd(), ".cache", "road_reports_v2.json");
+}
 
 function createInitialSampleReports(): RoadConditionReport[] {
   const now = new Date();
@@ -82,18 +85,21 @@ function createInitialSampleReports(): RoadConditionReport[] {
 
 const globalForReports = globalThis as unknown as {
   __geochainReports?: RoadConditionReport[];
+  __geochainReportsPath?: string;
 };
 
 function loadReports(): RoadConditionReport[] {
-  if (globalForReports.__geochainReports) {
+  const storeFile = getStoreFilePath();
+  if (globalForReports.__geochainReports && globalForReports.__geochainReportsPath === storeFile) {
     return globalForReports.__geochainReports;
   }
 
   try {
-    if (fs.existsSync(STORE_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(STORE_FILE, "utf8")) as RoadConditionReport[];
+    if (fs.existsSync(storeFile)) {
+      const parsed = JSON.parse(fs.readFileSync(storeFile, "utf8")) as RoadConditionReport[];
       if (Array.isArray(parsed)) {
         globalForReports.__geochainReports = parsed;
+        globalForReports.__geochainReportsPath = storeFile;
         return parsed;
       }
     }
@@ -103,16 +109,31 @@ function loadReports(): RoadConditionReport[] {
 
   const seeded = createInitialSampleReports();
   globalForReports.__geochainReports = seeded;
+  globalForReports.__geochainReportsPath = storeFile;
   persistReports(seeded);
   return seeded;
 }
 
+export class ReportTransitionError extends Error {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode = 409) {
+    super(message);
+    this.name = "ReportTransitionError";
+    this.statusCode = statusCode;
+  }
+}
+
 function persistReports(reports: RoadConditionReport[]) {
+  const storeFile = getStoreFilePath();
   globalForReports.__geochainReports = reports;
+  globalForReports.__geochainReportsPath = storeFile;
   try {
-    const dir = path.dirname(STORE_FILE);
+    const dir = path.dirname(storeFile);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(STORE_FILE, JSON.stringify(reports, null, 2), "utf8");
+    const tmpFile = `${storeFile}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(reports, null, 2), "utf8");
+    fs.renameSync(tmpFile, storeFile);
   } catch {
     // Ignore on read-only FS
   }
@@ -139,6 +160,10 @@ export function listRoadReports(): RoadConditionReport[] {
   return [...reports].sort(
     (a, b) => new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime()
   );
+}
+
+export function getRoadReportById(reportId: string): RoadConditionReport | null {
+  return listRoadReports().find((r) => r.id === reportId) ?? null;
 }
 
 export function createRoadReport(input: {
@@ -190,6 +215,23 @@ export function updateRoadReportVerification(input: {
   const reports = loadReports();
   const target = reports.find((r) => r.id === input.reportId);
   if (!target) return null;
+
+  const isExpiredByTime = new Date(target.expiresAt).getTime() <= Date.now();
+  const isActivating =
+    input.toStatus === "Verified" ||
+    input.toStatus === "Pending" ||
+    input.toStatus === "Needs Confirmation";
+
+  if ((target.status === "Expired" || isExpiredByTime) && isActivating) {
+    if (target.status !== "Expired") {
+      target.status = "Expired";
+      persistReports(reports);
+    }
+    throw new ReportTransitionError(
+      "Laporan sudah kedaluwarsa dan tidak dapat diubah ke status aktif.",
+      409
+    );
+  }
 
   const fromStatus = target.status;
   target.status = input.toStatus;

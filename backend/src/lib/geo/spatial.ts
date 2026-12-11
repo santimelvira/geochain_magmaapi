@@ -148,9 +148,13 @@ export function computeDetourWaypoints(
   const end = turf.point([destination.lng, destination.lat]);
   const center = turf.point([closure.coordinate.lng, closure.coordinate.lat]);
 
+  const effectiveOffsetKm = Math.max(
+    offsetKm,
+    Number((Math.max(closure.affectedRadiusM, 50) / 1000 + 1.5).toFixed(2))
+  );
   const bearing = turf.bearing(start, end);
-  const leftPt = turf.destination(center, offsetKm, bearing - 90, { units: "kilometers" });
-  const rightPt = turf.destination(center, offsetKm, bearing + 90, { units: "kilometers" });
+  const leftPt = turf.destination(center, effectiveOffsetKm, bearing - 90, { units: "kilometers" });
+  const rightPt = turf.destination(center, effectiveOffsetKm, bearing + 90, { units: "kilometers" });
 
   return [
     {

@@ -1,10 +1,10 @@
 # Laporan Pemindaian Keamanan Dependensi & Inventaris Lisensi Open-Source
 
-> Dihasilkan otomatis oleh `scripts/audit-and-compliance.mjs` pada `2026-12-11T07:35:07.666Z` untuk memenuhi **Bagian 6.5**, **Bagian 7.2**, dan **Bagian 10.7** *Peraturan & Ketentuan Teknis MAGMA API Hackathon 2026*.
+> Dihasilkan otomatis oleh `scripts/audit-and-compliance.mjs` pada `2026-12-11T09:11:29.988Z` untuk memenuhi **Bagian 6.5**, **Bagian 7.2**, dan **Bagian 10.7** *Peraturan & Ketentuan Teknis MAGMA API Hackathon 2026*.
 
 ## 1. Hasil Pemindaian Kebocoran Kredensial (Secret Scan)
 
-- **Berkas Repository Dipindai:** 87 berkas (mengecualikan `.env` lokal yang di-ignore Git)
+- **Berkas Repository Dipindai:** 88 berkas (mengecualikan `.env` lokal yang di-ignore Git)
 - **Temuan Kredensial / Token Bocor:** **0 temuan**
 - **Perlindungan `.gitignore`:** `backend/.env`, `frontend/.env.local`, dan `**/.cache/` terisolasi dari Git.
 

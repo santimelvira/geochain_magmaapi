@@ -82,7 +82,10 @@ async function fetchOpenRouteService(
       cache: "no-store",
     });
 
-    if (!res.ok) return [];
+    if (!res.ok) {
+      console.warn(`[geochain-backend] OpenRouteService merespons HTTP ${res.status}; beralih ke fallback OSRM.`);
+      return [];
+    }
     const json = (await res.json()) as { features?: OrsGeoJsonFeature[] };
     return (json.features ?? []).map((f) => ({
       coords: f.geometry.coordinates,
@@ -90,7 +93,12 @@ async function fetchOpenRouteService(
       durationMin: Math.max(1, Math.round((f.properties.summary?.duration ?? 0) / 60)),
       isAvoidedDetour: Boolean(avoidPolygons),
     }));
-  } catch {
+  } catch (err) {
+    console.warn(
+      `[geochain-backend] Permintaan OpenRouteService gagal: ${
+        err instanceof Error ? err.message : "unknown error"
+      }`
+    );
     return [];
   } finally {
     clearTimeout(timer);

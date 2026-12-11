@@ -71,10 +71,25 @@ export function writeCache<T>(key: string, value: T, ttlSeconds: number): Cached
 
   try {
     ensureCacheDir();
-    fs.writeFileSync(safeFilePath(key), JSON.stringify(record, null, 2), "utf8");
+    const targetPath = safeFilePath(key);
+    const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(record, null, 2), "utf8");
+    fs.renameSync(tmpPath, targetPath);
   } catch {
     // Fallback gracefully to in-memory cache on read-only serverless filesystem
   }
 
   return record;
+}
+
+export function deleteCache(key: string): void {
+  memCache.delete(key);
+  try {
+    const filePath = safeFilePath(key);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // Ignore on read-only filesystem
+  }
 }

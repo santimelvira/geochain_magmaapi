@@ -1,9 +1,11 @@
 import { Router, type Request, type Response } from "express";
+import { getServerEnv } from "../config/env";
 import {
   authenticateStakeholder,
   clearSessionCookie,
   getRequestUser,
   hasRole,
+  safeEqual,
   writeSessionCookie,
 } from "../lib/auth/session";
 import { evaluateFacilityExposure, haversineDistanceKm } from "../lib/geo/spatial";
@@ -19,7 +21,9 @@ import { getMagmaHazardFeed, lookupMagmaLocationAwareness } from "../services/ma
 import { getStudyAreaFacilities } from "../services/osmService";
 import {
   createRoadReport,
+  getRoadReportById,
   listRoadReports,
+  ReportTransitionError,
   updateRoadReportVerification,
 } from "../services/reportStore";
 import { planEmergencyRoute, RoutingServiceError } from "../services/routingService";
@@ -149,7 +153,12 @@ apiRouter.get("/osm", async (req: Request, res: Response) => {
         ...magma.data.groundMovements,
       ];
       facilities = osmPayload.facilities.map((f) => evaluateFacilityExposure(f, allHazards));
-    } catch {
+    } catch (err) {
+      console.warn(
+        `[geochain-backend] Gagal memperkaya paparan OSM dengan data MAGMA: ${
+          err instanceof Error ? err.message : "unknown error"
+        }`
+      );
       // Tetap kembalikan fasilitas OSM dengan exposureLevel="unknown"
     }
 
@@ -168,9 +177,29 @@ apiRouter.get("/osm", async (req: Request, res: Response) => {
 });
 
 // GeoTrust Road Condition Reports
-apiRouter.get("/reports", (_req: Request, res: Response) => {
-  const reports = listRoadReports();
+apiRouter.get("/reports", (req: Request, res: Response) => {
+  const statusFilter = typeof req.query.status === "string" ? req.query.status.trim() : "";
+  const categoryFilter = typeof req.query.category === "string" ? req.query.category.trim() : "";
+
+  const reports = listRoadReports().filter((r) => {
+    if (statusFilter && r.status !== statusFilter) return false;
+    if (categoryFilter && r.category !== categoryFilter) return false;
+    return true;
+  });
   res.json({ success: true, data: reports });
+});
+
+apiRouter.get("/reports/:id", (req: Request, res: Response) => {
+  const report = getRoadReportById(String(req.params.id || ""));
+  if (!report) {
+    res.status(404).json({
+      success: false,
+      data: null,
+      error: "Laporan tidak ditemukan.",
+    });
+    return;
+  }
+  res.json({ success: true, data: report });
 });
 
 apiRouter.post("/reports", async (req: Request, res: Response) => {
@@ -223,7 +252,12 @@ apiRouter.post("/reports", async (req: Request, res: Response) => {
             : `Berjarak ~${minDist} km dari kejadian aktif MAGMA terdekat (${nearest.title}). Perlu konfirmasi lapangan.`,
       };
     }
-  } catch {
+  } catch (err) {
+    console.warn(
+      `[geochain-backend] Gagal menambahkan konteks MAGMA pada laporan baru: ${
+        err instanceof Error ? err.message : "unknown error"
+      }`
+    );
     // Lanjutkan tanpa konteks MAGMA jika upstream sementara tidak tersedia
   }
 
@@ -268,30 +302,42 @@ apiRouter.post("/verification", (req: Request, res: Response) => {
     return;
   }
 
-  const updated = updateRoadReportVerification({
-    ...parsed.data,
-    actor: user,
-  });
-
-  if (!updated) {
-    res.status(404).json({
-      success: false,
-      data: null,
-      error: "Laporan tidak ditemukan.",
+  try {
+    const updated = updateRoadReportVerification({
+      ...parsed.data,
+      actor: user,
     });
-    return;
-  }
 
-  res.json({ success: true, data: updated });
+    if (!updated) {
+      res.status(404).json({
+        success: false,
+        data: null,
+        error: "Laporan tidak ditemukan.",
+      });
+      return;
+    }
+
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    if (err instanceof ReportTransitionError) {
+      res.status(err.statusCode).json({
+        success: false,
+        data: null,
+        error: err.message,
+      });
+      return;
+    }
+    throw err;
+  }
 });
 
 // RESTful PATCH /api/reports/:id compatibility (mendukung sesi verifier maupun Bearer REVIEWER_TOKEN)
 apiRouter.patch("/reports/:id", (req: Request, res: Response) => {
   const sessionUser = getRequestUser(req);
-  const reviewerToken = process.env.REVIEWER_TOKEN?.trim();
-  const bearerHeader = req.headers.authorization;
+  const { reviewerToken } = getServerEnv();
+  const bearerHeader = typeof req.headers.authorization === "string" ? req.headers.authorization : "";
   const hasValidBearer =
-    Boolean(reviewerToken) && bearerHeader === `Bearer ${reviewerToken}`;
+    Boolean(reviewerToken) && safeEqual(bearerHeader, `Bearer ${reviewerToken}`);
 
   if (!hasRole(sessionUser, ["verifier"]) && !hasValidBearer) {
     res.status(401).json({
@@ -336,21 +382,33 @@ apiRouter.patch("/reports/:id", (req: Request, res: Response) => {
     agency: "Pusdalops BPBD",
   };
 
-  const updated = updateRoadReportVerification({
-    ...parsed.data,
-    actor,
-  });
-
-  if (!updated) {
-    res.status(404).json({
-      success: false,
-      data: null,
-      error: "Laporan tidak ditemukan.",
+  try {
+    const updated = updateRoadReportVerification({
+      ...parsed.data,
+      actor,
     });
-    return;
-  }
 
-  res.json({ success: true, data: updated });
+    if (!updated) {
+      res.status(404).json({
+        success: false,
+        data: null,
+        error: "Laporan tidak ditemukan.",
+      });
+      return;
+    }
+
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    if (err instanceof ReportTransitionError) {
+      res.status(err.statusCode).json({
+        success: false,
+        data: null,
+        error: err.message,
+      });
+      return;
+    }
+    throw err;
+  }
 });
 
 // GeoRoute Emergency Routing
@@ -378,7 +436,12 @@ apiRouter.post("/routing", async (req: Request, res: Response) => {
         ...feed.data.earthquakes,
         ...feed.data.groundMovements,
       ];
-    } catch {
+    } catch (err) {
+      console.warn(
+        `[geochain-backend] Gagal memuat konteks MAGMA untuk routing: ${
+          err instanceof Error ? err.message : "unknown error"
+        }`
+      );
       // Lanjutkan routing dengan catatan keterbatasan
     }
 
