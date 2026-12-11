@@ -4,7 +4,6 @@ import {
   buildAvoidMultiPolygon,
   computeDetourWaypoints,
   findIntersectingVerifiedClosures,
-  haversineDistanceKm,
 } from "../lib/geo/spatial";
 import type {
   Coordinate,
@@ -15,6 +14,16 @@ import type {
   RouteRequestInput,
   RouteVisualStatus,
 } from "../types";
+
+export class RoutingServiceError extends Error {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode = 502) {
+    super(message);
+    this.name = "RoutingServiceError";
+    this.statusCode = statusCode;
+  }
+}
 
 interface OrsGeoJsonFeature {
   geometry: {
@@ -36,6 +45,9 @@ interface RawRoutePath {
   isAvoidedDetour?: boolean;
 }
 
+const ORS_REQUEST_TIMEOUT_MS = 10_000;
+const OSRM_REQUEST_TIMEOUT_MS = 8_000;
+
 async function fetchOpenRouteService(
   input: RouteRequestInput,
   avoidPolygons: { type: "MultiPolygon"; coordinates: number[][][][] } | null
@@ -55,39 +67,47 @@ async function fetchOpenRouteService(
     body.options = { avoid_polygons: avoidPolygons };
   }
 
-  const res = await fetch(`${env.orsBaseUrl}/v2/directions/driving-car/geojson`, {
-    method: "POST",
-    headers: {
-      Authorization: env.orsApiKey,
-      "Content-Type": "application/json",
-      Accept: "application/geo+json, application/json",
-    },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ORS_REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${env.orsBaseUrl}/v2/directions/driving-car/geojson`, {
+      method: "POST",
+      headers: {
+        Authorization: env.orsApiKey,
+        "Content-Type": "application/json",
+        Accept: "application/geo+json, application/json",
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      cache: "no-store",
+    });
 
-  if (!res.ok) return [];
-  const json = (await res.json()) as { features?: OrsGeoJsonFeature[] };
-  return (json.features ?? []).map((f) => ({
-    coords: f.geometry.coordinates,
-    distanceKm: Number(((f.properties.summary?.distance ?? 0) / 1000).toFixed(2)),
-    durationMin: Math.max(1, Math.round((f.properties.summary?.duration ?? 0) / 60)),
-    isAvoidedDetour: Boolean(avoidPolygons),
-  }));
+    if (!res.ok) return [];
+    const json = (await res.json()) as { features?: OrsGeoJsonFeature[] };
+    return (json.features ?? []).map((f) => ({
+      coords: f.geometry.coordinates,
+      distanceKm: Number(((f.properties.summary?.distance ?? 0) / 1000).toFixed(2)),
+      durationMin: Math.max(1, Math.round((f.properties.summary?.duration ?? 0) / 60)),
+      isAvoidedDetour: Boolean(avoidPolygons),
+    }));
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchOsrmPath(waypoints: Coordinate[], alternatives = true): Promise<RawRoutePath[]> {
   const coordStr = waypoints.map((w) => `${w.lng},${w.lat}`).join(";");
   const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&alternatives=${alternatives}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), OSRM_REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
       signal: controller.signal,
       cache: "no-store",
     });
-    clearTimeout(timer);
     if (!res.ok) return [];
     const json = (await res.json()) as {
       routes?: Array<{
@@ -102,8 +122,9 @@ async function fetchOsrmPath(waypoints: Coordinate[], alternatives = true): Prom
       durationMin: Math.max(1, Math.round(r.duration / 60)),
     }));
   } catch {
-    clearTimeout(timer);
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -194,20 +215,9 @@ export async function planEmergencyRoute(
   }
 
   if (rawRoutes.length === 0) {
-    provider = "Estimasi Garis Lurus (Fallback)";
-    const dist = haversineDistanceKm(input.origin, input.destination);
-    rawRoutes = [
-      {
-        coords: [
-          [input.origin.lng, input.origin.lat],
-          [input.destination.lng, input.destination.lat],
-        ],
-        distanceKm: dist,
-        durationMin: Math.max(2, Math.round((dist / 35) * 60)),
-      },
-    ];
-    limitations.push(
-      "Layanan routing eksternal sementara tidak terjangkau; ditampilkan estimasi garis lurus sebagai referensi awal."
+    throw new RoutingServiceError(
+      "Layanan routing (OpenRouteService & OSRM) tidak tersedia atau tidak dapat menemukan rute yang valid untuk koordinat tersebut.",
+      502
     );
   }
 

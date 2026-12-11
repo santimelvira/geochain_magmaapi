@@ -30,7 +30,7 @@ export interface RouteCandidate {
   label: string;
   routeStatus: RouteVisualStatus;
   isAlternative: boolean;
-  provider: "OpenRouteService" | "OSRM (Open-Source)" | "Estimasi Garis Lurus (Fallback)";
+  provider: "OpenRouteService" | "OSRM (Open-Source)";
   distanceKm: number;
   durationMin: number;
   /** GeoJSON LineString coordinates: [lng, lat][] */

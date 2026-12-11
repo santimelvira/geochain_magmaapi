@@ -19,7 +19,10 @@ export function getServerEnv() {
     magmaSecretKey: process.env.MAGMA_SECRET_KEY?.trim() || "",
     magmaCacheTtlSeconds: cacheTtlSeconds,
     orsApiKey: process.env.ORS_API_KEY?.trim() || "",
-    orsBaseUrl: (process.env.ORS_BASE_URL || "https://api.openrouteservice.org").replace(/\/+$/, ""),
+    orsBaseUrl: (process.env.ORS_BASE_URL || "https://api.heigit.org/openrouteservice").replace(
+      /\/+$/,
+      ""
+    ),
     overpassApiUrl:
       process.env.OVERPASS_API_URL || "https://overpass-api.de/api/interpreter",
     openMeteoApiUrl:

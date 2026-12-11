@@ -31,4 +31,11 @@
 - **ADNAN (`backend/`):** Integrasi database persisten (Supabase PostgreSQL bila dipilih), penguatan logging/error handling, dan konfigurasi `ORS_API_KEY` produksi.
 - **YULI (`backend/src/lib/geo/spatial.ts`):** Kalibrasi parameter radius/koridor paparan spasial, uji skenario rute terblokir, dan validasi area studi.
 
+### Catatan Penyelarasan Kontrak yang Ditunda
+- **Status laporan GeoTrust (`VerificationStatus`):** Implementasi kontrak saat ini memakai `Pending`, `Needs Confirmation`, `Verified`, `Rejected`, `Expired`, sedangkan [PAGE_SPECIFICATION.md](PAGE_SPECIFICATION.md) menetapkan `New`, `Reviewed`, `Verified`, `Rejected`, `Expired`. Perubahan enum ini sengaja **ditunda** hingga disepakati bersama tim (Frontend, Backend, GIS) karena akan berdampak langsung pada 4 file frontend berikut:
+  - `frontend/src/app/dashboard/page.tsx`
+  - `frontend/src/app/verification/page.tsx`
+  - `frontend/src/app/map/page.tsx`
+  - `frontend/src/app/geotrust/report/page.tsx`
+
 Lihat detail kontrak dan cara menjalankan di [kontrak-api-dan-domain.md](kontrak-api-dan-domain.md).

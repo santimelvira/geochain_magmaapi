@@ -168,4 +168,5 @@ export interface HazardFeedPayload {
   earthquakes: NormalizedHazardEvent[];
   groundMovements: NormalizedHazardEvent[];
   statusSummary: MagmaVolcanoStatusGroup[];
+  failedFeeds?: string[];
 }

@@ -110,12 +110,14 @@ function GeoRouteContent() {
         });
         const json = await res.json();
         if (!res.ok || !json.success) {
+          setPlan(null);
           setError(json.error || "Gagal menghitung rute.");
         } else {
           setPlan(json.data);
           if (json.attribution) setAttribution(json.attribution);
         }
       } catch {
+        setPlan(null);
         setError("Gagal menghubungi layanan routing GEOCHAIN.");
       } finally {
         setLoading(false);
@@ -211,6 +213,15 @@ function GeoRouteContent() {
       </div>
 
       <AttributionBanner attribution={attribution} compact />
+
+      {feed?.failedFeeds && feed.failedFeeds.length > 0 && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950"
+        >
+          Sebagian data MAGMA gagal dimuat. Daftar kejadian mungkin tidak lengkap.
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-12">
         <form

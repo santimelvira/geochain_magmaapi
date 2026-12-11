@@ -22,7 +22,7 @@ import {
   listRoadReports,
   updateRoadReportVerification,
 } from "../services/reportStore";
-import { planEmergencyRoute } from "../services/routingService";
+import { planEmergencyRoute, RoutingServiceError } from "../services/routingService";
 import type { NormalizedHazardEvent } from "../types";
 
 export const apiRouter = Router();
@@ -391,7 +391,8 @@ apiRouter.post("/routing", async (req: Request, res: Response) => {
       attribution,
     });
   } catch (err) {
+    const statusCode = err instanceof RoutingServiceError ? err.statusCode : 500;
     const message = err instanceof Error ? err.message : "Gagal menghitung rute darurat.";
-    res.status(500).json({ success: false, data: null, error: message });
+    res.status(statusCode).json({ success: false, data: null, error: message });
   }
 });
