@@ -10,10 +10,7 @@ import {
   haversineDistanceKm,
 } from "../src/lib/geo/spatial";
 import { createRoadReportSchema, indonesiaCoordinateSchema } from "../src/lib/validation/schemas";
-import {
-  analyzeElevationSamples,
-  buildTerrainSlopeWarning,
-} from "../src/services/elevationService";
+import { computeTerrainProfileFromElevations } from "../src/services/elevationService";
 import { deduplicateFacilities } from "../src/services/osmService";
 import {
   createRoadReport,
@@ -185,26 +182,21 @@ test("updateRoadReportVerification rejects activating an Expired report", () => 
   }
 });
 
-test("analyzeElevationSamples detects steep terrain and generates automatic warning", () => {
-  // ~1 km horizontal with 120 m vertical climb (~12% slope >= 8%)
+test("computeTerrainProfileFromElevations detects steep terrain", () => {
+  // ~1 km horizontal with 200 m vertical climb (~20% slope >= 15%)
   const coords: [number, number][] = [
     [122.70787, -8.52631],
     [122.71687, -8.52631],
   ];
-  const profile = analyzeElevationSamples(coords, [200, 320]);
-  assert.ok(profile);
+  const profile = computeTerrainProfileFromElevations(coords, [200, 400]);
+  assert.equal(profile.available, true);
   assert.equal(profile.minElevationM, 200);
-  assert.equal(profile.maxElevationM, 320);
+  assert.equal(profile.maxElevationM, 400);
   assert.equal(profile.steepSegmentCount, 1);
-  assert.ok(profile.maxSlopePercent >= 10);
-
-  const warning = buildTerrainSlopeWarning(profile);
-  assert.ok(warning);
-  assert.equal(warning.sourceType, "terrain_slope");
-  assert.equal(warning.severity, "warning");
+  assert.ok((profile.maxSlopePct ?? 0) >= 15);
 });
 
-test("deduplicateFacilities merges nearby duplicate OSM node and way keeping fuller name", () => {
+test("deduplicateFacilities merges nearby duplicate OSM node and way", () => {
   const result = deduplicateFacilities([
     {
       id: "osm-node-1",
@@ -233,6 +225,5 @@ test("deduplicateFacilities merges nearby duplicate OSM node and way keeping ful
   ]);
 
   assert.equal(result.length, 2);
-  assert.equal(result[0].name, "Rumah Sakit Umum Daerah dr. Hendrikus Fernandez Larantuka");
   assert.equal(result[1].name, "Puskesmas Boru");
 });

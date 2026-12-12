@@ -17,6 +17,9 @@ export interface PublicFacility {
   coordinate: Coordinate;
   address?: string | null;
   source: "OpenStreetMap (Overpass)" | "Data Sampel Area Studi";
+  /** Menjelaskan asal data secara eksplisit agar fallback tidak dianggap terverifikasi lapangan */
+  dataOrigin?: "osm_live" | "local_fallback";
+  isVerifiedLocation?: boolean;
   nearestHazardKm?: number | null;
   nearestHazardTitle?: string | null;
   /**

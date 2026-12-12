@@ -5,7 +5,7 @@ import {
   MAGMA_OFFICIAL_URL,
   VOLCANO_LEVEL_MAP,
 } from "../constants/attribution";
-import { deleteCache, readCache, writeCache } from "../lib/cache/fileCache";
+import { deleteCacheAsync, readCacheAsync, writeCacheAsync } from "../lib/cache/fileCache";
 import {
   detectOfficialTsunamiPotential,
   parseLandslideVulnerabilityLevel,
@@ -97,7 +97,7 @@ function toNumber(v: number | string | null | undefined): number | null {
  * Hanya memanggil POST /api/login/stakeholder jika belum ada token valid.
  */
 async function getMagmaBearerToken(): Promise<string> {
-  const cached = readCache<StoredMagmaToken>(TOKEN_CACHE_KEY);
+  const cached = await readCacheAsync<StoredMagmaToken>(TOKEN_CACHE_KEY);
   if (cached.record && !cached.isExpired && cached.record.value.token) {
     return cached.record.value.token;
   }
@@ -166,7 +166,7 @@ function parseMagmaExpiryMs(expiredAt: string): number | null {
       }
     }
 
-    writeCache<StoredMagmaToken>(
+    await writeCacheAsync<StoredMagmaToken>(
       TOKEN_CACHE_KEY,
       {
         token: body.token,
@@ -201,7 +201,7 @@ async function fetchMagmaAuthJson<T>(endpointPath: string, allowTokenRetry = tru
 
   if (res.status === 401 && allowTokenRetry) {
     console.warn(`[geochain-backend] Token MAGMA ditolak (401) pada ${endpointPath}; menyegarkan token...`);
-    deleteCache(TOKEN_CACHE_KEY);
+    await deleteCacheAsync(TOKEN_CACHE_KEY);
     return fetchMagmaAuthJson<T>(endpointPath, false);
   }
 
@@ -368,7 +368,7 @@ export async function getMagmaHazardFeed(): Promise<{
   attribution: DataAttribution;
 }> {
   const env = getServerEnv();
-  const cached = readCache<HazardFeedPayload>(FEED_CACHE_KEY);
+  const cached = await readCacheAsync<HazardFeedPayload>(FEED_CACHE_KEY);
 
   if (cached.record && !cached.isExpired) {
     const latestPub = cached.record.value.eruptions[0]?.publishedAt || cached.record.fetchedAt;
@@ -462,7 +462,7 @@ export async function getMagmaHazardFeed(): Promise<{
       failedFeeds.length > 0
         ? Math.max(30, Math.min(env.magmaCacheTtlSeconds, 60))
         : env.magmaCacheTtlSeconds;
-    const saved = writeCache(FEED_CACHE_KEY, payload, ttlSeconds);
+    const saved = await writeCacheAsync(FEED_CACHE_KEY, payload, ttlSeconds);
     globalForMagma.__magmaPartialStaleFetchedAt = usedStaleFallback ? saved.fetchedAt : undefined;
     const latestPub = payload.eruptions[0]?.publishedAt || saved.fetchedAt;
 
@@ -513,7 +513,7 @@ export async function lookupMagmaLocationAwareness(
 ): Promise<{ data: MagmaLocationAwareness; attribution: DataAttribution }> {
   const env = getServerEnv();
   const key = `magma_loc_${lat.toFixed(3)}_${lng.toFixed(3)}`;
-  const cached = readCache<MagmaLocationAwareness>(key);
+  const cached = await readCacheAsync<MagmaLocationAwareness>(key);
 
   if (cached.record && !cached.isExpired) {
     return {
@@ -548,7 +548,7 @@ export async function lookupMagmaLocationAwareness(
       throw new Error("Respons lookup lokasi KRB MAGMA tidak valid.");
     }
 
-    const saved = writeCache(key, body.data, 1800); // cache 30 menit (poligon KRB relatif statis)
+    const saved = await writeCacheAsync(key, body.data, 1800); // cache 30 menit (poligon KRB relatif statis)
     return {
       data: body.data,
       attribution: buildAttribution(saved.fetchedAt, saved.expiresAt, false, false, saved.fetchedAt),

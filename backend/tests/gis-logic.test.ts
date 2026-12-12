@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { STUDY_AREA_PRESETS } from "../src/constants/attribution";
+import { computeTerrainProfileFromElevations } from "../src/services/elevationService";
+import { deduplicateFacilities } from "../src/services/osmService";
 import {
   buildFacilitiesGeoJson,
   buildHazardsGeoJson,
@@ -383,4 +385,56 @@ test("13. Profil KRB multi-bahaya merangkum ke-4 bencana geologi (Gunung Api, Ge
   assert.equal(summary.hasHighEarthquakeKrb, true);
   assert.equal(summary.hasTsunamiKrb, true);
   assert.ok(summary.operationalNotes.length >= 4);
+});
+
+test("14. Analisis profil elevasi DEM mendeteksi segmen lereng curam & sangat curam (>25%)", () => {
+  // 3 titik dengan jarak horizontal ~500m per segmen:
+  // segmen 1: +20m / 500m = 4% (landai)
+  // segmen 2: +150m / 500m = ~30% (sangat curam > 25%)
+  const sampledCoords: [number, number][] = [
+    [113.0472, -8.1986],
+    [113.0517, -8.1986],
+    [113.0562, -8.1986],
+  ];
+  const profile = computeTerrainProfileFromElevations(sampledCoords, [400, 420, 570]);
+
+  assert.equal(profile.available, true);
+  assert.equal(profile.minElevationM, 400);
+  assert.equal(profile.maxElevationM, 570);
+  assert.equal(profile.steepSegmentCount, 1);
+  assert.equal(profile.verySteepSegmentCount, 1);
+  assert.ok((profile.maxSlopePct ?? 0) >= 25);
+  assert.equal(profile.steepPoints.length, 1);
+  assert.equal(profile.steepPoints[0].classification, "sangat_curam");
+});
+
+test("15. Deduplikasi fasilitas OSM menggabungkan duplikat nama/lokasi berdekatan", () => {
+  const deduped = deduplicateFacilities([
+    {
+      id: "osm-1",
+      name: "RSUD dr. Haryoto Lumajang",
+      category: "hospital",
+      coordinate: { lat: -8.1332, lng: 113.2248 },
+      source: "OpenStreetMap (Overpass)",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-2",
+      name: "RSUD dr. Haryoto Lumajang",
+      category: "hospital",
+      coordinate: { lat: -8.1333, lng: 113.2249 },
+      source: "OpenStreetMap (Overpass)",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-3",
+      name: "Puskesmas Candipuro",
+      category: "clinic",
+      coordinate: { lat: -8.1986, lng: 113.0472 },
+      source: "OpenStreetMap (Overpass)",
+      exposureLevel: "unknown",
+    },
+  ]);
+
+  assert.equal(deduped.length, 2);
 });

@@ -438,9 +438,9 @@ function GeoRouteContent() {
                             : `${rt.warnings.length} catatan kewaspadaan pada koridor.`
                       }`;
               const impactBadge =
-                rt.impactLevel === "high"
+                rt.impactLevel === "tinggi"
                   ? { text: "Potensi Dampak: Tinggi", cls: "bg-red-100 text-red-900 border-red-200" }
-                  : rt.impactLevel === "moderate"
+                  : rt.impactLevel === "sedang"
                     ? { text: "Potensi Dampak: Sedang", cls: "bg-amber-100 text-amber-900 border-amber-200" }
                     : { text: "Potensi Dampak: Rendah", cls: "bg-emerald-100 text-emerald-900 border-emerald-200" };
               const isSelected = selectedRouteId === rt.id;
@@ -482,10 +482,10 @@ function GeoRouteContent() {
                     <span className={`rounded-md border px-2 py-0.5 font-semibold ${impactBadge.cls}`}>
                       {impactBadge.text}
                     </span>
-                    {rt.elevationProfile && (
+                    {rt.terrainProfile?.available && (
                       <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
-                        Elevasi: {rt.elevationProfile.minElevationM}–{rt.elevationProfile.maxElevationM} mdpl ·
-                        Lereng maks {rt.elevationProfile.maxSlopePercent}%
+                        Elevasi: {rt.terrainProfile.minElevationM}–{rt.terrainProfile.maxElevationM} mdpl ·
+                        Lereng maks {rt.terrainProfile.maxSlopePct}%
                       </span>
                     )}
                   </div>

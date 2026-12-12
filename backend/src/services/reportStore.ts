@@ -2,6 +2,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  dbExpireOutdatedReports,
+  dbInsertRoadReport,
+  dbListRoadReports,
+  dbUpdateRoadReport,
+  isDatabaseAvailable,
+  markDatabaseUnavailable,
+} from "../lib/db/postgres";
+import {
   findNearbyActiveReports,
   isReportExpiredByTime,
   validateVerificationTransition,
@@ -391,6 +399,7 @@ function createInitialSampleReports(): RoadConditionReport[] {
 const globalForReports = globalThis as unknown as {
   __geochainReports?: RoadConditionReport[];
   __geochainReportsPath?: string;
+  __geochainDbSeeded?: boolean;
 };
 
 function loadReports(): RoadConditionReport[] {
@@ -589,4 +598,178 @@ export function updateRoadReportVerification(input: {
 
   persistReports(reports);
   return { ok: true, report: target };
+}
+
+// ============================================================================
+// ASYNC POSTGRESQL (SUPABASE) WRAPPERS WITH LOCAL FALLBACK
+// ============================================================================
+
+export async function listRoadReportsAsync(): Promise<RoadConditionReport[]> {
+  if (!isDatabaseAvailable()) {
+    return listRoadReports();
+  }
+
+  try {
+    await dbExpireOutdatedReports(new Date().toISOString());
+    let reports = await dbListRoadReports();
+
+    if (reports.length === 0 && !globalForReports.__geochainDbSeeded) {
+      const seeded = createInitialSampleReports();
+      for (const rep of seeded) {
+        await dbInsertRoadReport(rep);
+      }
+      globalForReports.__geochainDbSeeded = true;
+      reports = await dbListRoadReports();
+    } else if (reports.length > 0) {
+      globalForReports.__geochainDbSeeded = true;
+    }
+
+    return reports;
+  } catch (err) {
+    markDatabaseUnavailable(err);
+    return listRoadReports();
+  }
+}
+
+export async function getRoadReportByIdAsync(
+  reportId: string
+): Promise<RoadConditionReport | null> {
+  if (!isDatabaseAvailable()) {
+    return getRoadReportById(reportId);
+  }
+  const reports = await listRoadReportsAsync();
+  return reports.find((r) => r.id === reportId) ?? null;
+}
+
+export async function createRoadReportAsync(input: {
+  roadName: string;
+  category: RoadReportCategory;
+  severity: RoadReportSeverity;
+  coordinate: { lat: number; lng: number };
+  affectedRadiusM: number;
+  description: string;
+  validHours: number;
+  actor: SessionUser;
+  magmaContext?: RoadConditionReport["magmaContext"];
+}): Promise<RoadConditionReport> {
+  if (!isDatabaseAvailable()) {
+    return createRoadReport(input);
+  }
+
+  try {
+    const reports = await listRoadReportsAsync();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + input.validHours * 3600 * 1000);
+
+    const nearby = findNearbyActiveReports(input.coordinate, input.category, reports, {
+      radiusKm: 0.25,
+      windowHours: 6,
+      nowMs: now.getTime(),
+    });
+
+    let enrichedContext = input.magmaContext;
+    if (nearby.length > 0) {
+      const dupNote = `Terdapat ${nearby.length} laporan aktif lain dalam radius ~${Math.round(
+        nearby[0].distanceKm * 1000
+      )} m (${nearby[0].report.roadName} [${nearby[0].report.status}]).`;
+      enrichedContext = enrichedContext
+        ? { ...enrichedContext, note: `${enrichedContext.note} ${dupNote}` }
+        : {
+            nearestHazardId: null,
+            nearestHazardTitle: null,
+            distanceKm: null,
+            note: dupNote,
+          };
+    }
+
+    const created: RoadConditionReport = {
+      id: `rep-${crypto.randomUUID().slice(0, 8)}`,
+      roadName: input.roadName,
+      category: input.category,
+      severity: input.severity,
+      coordinate: input.coordinate,
+      affectedRadiusM: input.affectedRadiusM,
+      description: input.description,
+      reportedBy: {
+        id: input.actor.id,
+        name: input.actor.name,
+        agency: input.actor.agency,
+      },
+      reportedAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      status: "Pending",
+      magmaContext: enrichedContext,
+      auditTrail: [],
+    };
+
+    await dbInsertRoadReport(created);
+    return created;
+  } catch (err) {
+    markDatabaseUnavailable(err);
+    return createRoadReport(input);
+  }
+}
+
+export async function updateRoadReportVerificationAsync(input: {
+  reportId: string;
+  toStatus: VerificationStatus;
+  note: string;
+  actor: SessionUser;
+}): Promise<UpdateVerificationOutcome> {
+  if (!isDatabaseAvailable()) {
+    return updateRoadReportVerification(input);
+  }
+
+  try {
+    const reports = await listRoadReportsAsync();
+    const target = reports.find((r) => r.id === input.reportId);
+    if (!target) {
+      return { ok: false, code: "not_found", message: "Laporan tidak ditemukan." };
+    }
+
+    const check = validateVerificationTransition(target.status, input.toStatus, target.expiresAt);
+    if (!check.allowed) {
+      return {
+        ok: false,
+        code: "invalid_transition",
+        message: check.reason || "Perpindahan status tidak diizinkan.",
+      };
+    }
+
+    const isExpiredByTime = new Date(target.expiresAt).getTime() <= Date.now();
+    const isActivating =
+      input.toStatus === "Verified" ||
+      input.toStatus === "Pending" ||
+      input.toStatus === "Needs Confirmation";
+
+    if ((target.status === "Expired" || isExpiredByTime) && isActivating) {
+      if (target.status !== "Expired") {
+        target.status = "Expired";
+        await dbUpdateRoadReport(target);
+      }
+      throw new ReportTransitionError(
+        "Laporan sudah kedaluwarsa dan tidak dapat diubah ke status aktif.",
+        409
+      );
+    }
+
+    const fromStatus = target.status;
+    target.status = input.toStatus;
+    target.auditTrail.unshift({
+      at: new Date().toISOString(),
+      actorId: input.actor.id,
+      actorName: input.actor.name,
+      actorAgency: input.actor.agency,
+      fromStatus,
+      toStatus: input.toStatus,
+      note: input.note,
+    });
+
+    await dbUpdateRoadReport(target);
+    return { ok: true, report: target };
+  } catch (err) {
+    if (err instanceof ReportTransitionError) throw err;
+    markDatabaseUnavailable(err);
+    return updateRoadReportVerification(input);
+  }
 }

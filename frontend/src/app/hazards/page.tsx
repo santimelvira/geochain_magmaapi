@@ -3,11 +3,27 @@
 import { useEffect, useState } from "react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
 import { EmptyState, ErrorState } from "@/components/shared/DataState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import { VOLCANO_LEVEL_MAP } from "@/constants/attribution";
 import type { DataAttribution, HazardFeedPayload, NormalizedHazardEvent } from "@/types";
 
 type TabKey = "volcanoes" | "eruptions" | "earthquakes" | "groundMovements";
+
+function getAccentBar(item: NormalizedHazardEvent): string {
+  if (item.category === "tsunami" || item.metadata.hasTsunamiPotential) return "border-l-red-600";
+  if (item.category === "volcano") {
+    const lvl = item.officialLevel ?? 1;
+    if (lvl >= 4) return "border-l-red-600";
+    if (lvl === 3) return "border-l-orange-600";
+    if (lvl === 2) return "border-l-amber-500";
+  }
+  if (item.category === "eruption") return "border-l-orange-600";
+  if (item.category === "ground_movement" && item.metadata.landslideLevel === "tinggi") {
+    return "border-l-orange-600";
+  }
+  return "border-l-[#2563EB]";
+}
 
 export default function HazardsPage() {
   const [feed, setFeed] = useState<HazardFeedPayload | null>(null);
@@ -59,35 +75,41 @@ export default function HazardsPage() {
   })();
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">
-          Hazard Monitor — Data Resmi MAGMA Indonesia
-        </h1>
-        <p className="text-xs text-slate-600">
-          Menampilkan status, tingkat aktivitas, dan rekomendasi resmi PVMBG apa adanya tanpa
-          perubahan atau prakiraan ulang.
-        </p>
-      </div>
+    <div className="space-y-3">
+      <PageHeader
+        eyebrow="OASIS CAP · MAGMA Open API v2"
+        title="Monitor Kejadian Geologi Resmi"
+        description="Status, tingkat aktivitas, dan rekomendasi resmi PVMBG disajikan apa adanya tanpa modifikasi."
+        action={
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            disabled={loading}
+            className="h-9 rounded-md bg-white px-3.5 text-xs font-semibold text-[#101D35] hover:bg-blue-50 disabled:opacity-60"
+          >
+            {loading ? "Memuat..." : "Muat Ulang"}
+          </button>
+        }
+      />
 
-      <AttributionBanner attribution={attribution} />
+      <AttributionBanner attribution={attribution} compact />
 
       {feed?.failedFeeds && feed.failedFeeds.length > 0 && (
         <div
           role="status"
-          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
         >
-          Sebagian data MAGMA gagal dimuat. Daftar kejadian mungkin tidak lengkap.
+          Sebagian data MAGMA gagal dimuat ({feed.failedFeeds.join(", ")}).
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {(
             [
               ["volcanoes", `Gunung Api (${feed?.volcanoes.length ?? 0})`],
               ["eruptions", `Letusan VEN (${feed?.eruptions.length ?? 0})`],
-              ["earthquakes", `Gempa Bumi (${feed?.earthquakes.length ?? 0})`],
+              ["earthquakes", `Gempa & Tsunami (${feed?.earthquakes.length ?? 0})`],
               ["groundMovements", `Gerakan Tanah (${feed?.groundMovements.length ?? 0})`],
             ] as [TabKey, string][]
           ).map(([key, label]) => (
@@ -95,10 +117,10 @@ export default function HazardsPage() {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 tab === key
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-[#101D35] text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-[#EEF4FC]"
               }`}
             >
               {label}
@@ -110,8 +132,8 @@ export default function HazardsPage() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari nama gunung / wilayah / status..."
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs sm:w-64"
+          placeholder="Cari nama, wilayah, atau status..."
+          className="h-8 w-full rounded-md border border-slate-300 bg-white px-3 text-xs text-[#101D35] focus:border-[#2563EB] focus:outline-none sm:w-64"
         />
       </div>
 
@@ -125,47 +147,47 @@ export default function HazardsPage() {
         />
       ) : rows.length === 0 ? (
         <EmptyState
-          title={query ? "Tidak ada kejadian yang cocok" : "Tidak ada kejadian untuk ditampilkan"}
-          description={query ? "Ubah kata pencarian atau pilih kategori lain." : "Feed MAGMA yang diterima tidak berisi kejadian pada kategori ini."}
+          title={query ? "Tidak ada kejadian yang cocok" : "Tidak ada kejadian pada kategori ini"}
+          description="Ubah kata pencarian atau pilih kategori lain."
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {rows.map((item) => {
             const levelStyle = item.officialLevel
               ? VOLCANO_LEVEL_MAP[item.officialLevel]?.badgeClass
-              : "bg-slate-100 text-slate-800 border-slate-200";
+              : "bg-[#EEF4FC] text-[#173B75] border-blue-200";
             return (
               <article
                 key={item.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+                className={`rounded-lg border border-slate-200 border-l-4 ${getAccentBar(item)} bg-white p-3.5`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">{item.title}</h2>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-sm font-bold text-[#101D35]">{item.title}</h2>
                     <p className="text-xs text-slate-500">{item.region}</p>
                   </div>
                   <span
-                    className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-semibold ${levelStyle}`}
+                    className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${levelStyle}`}
                   >
                     {item.officialStatus}
                   </span>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-slate-700">{item.summary}</p>
+                <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-700">{item.summary}</p>
 
                 {item.officialRecommendation && (
-                  <div className="mt-2.5 rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-600">
-                    <strong className="text-slate-800">Rekomendasi Resmi PVMBG:</strong>{" "}
-                    {item.officialRecommendation.slice(0, 320)}
-                    {item.officialRecommendation.length > 320 ? "..." : ""}
+                  <div className="mt-2 rounded bg-[#F8FAFD] px-2.5 py-2 text-[11px] text-slate-700">
+                    <strong className="text-[#101D35]">Rekomendasi PVMBG:</strong>{" "}
+                    {item.officialRecommendation.slice(0, 260)}
+                    {item.officialRecommendation.length > 260 ? "..." : ""}
                   </div>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 font-mono text-[10px] text-slate-500">
                   <span>
-                    Koordinat: {item.coordinate.lat}, {item.coordinate.lng}
+                    {item.coordinate.lat}, {item.coordinate.lng}
                   </span>
-                  <span>Waktu: {item.publishedAt || "-"}</span>
+                  <span>{item.publishedAt || "-"}</span>
                 </div>
               </article>
             );

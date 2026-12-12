@@ -1,5 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  dbDeleteCache,
+  dbReadCache,
+  dbWriteCache,
+  isDatabaseAvailable,
+  markDatabaseUnavailable,
+} from "../db/postgres";
 
 export interface CachedRecord<T> {
   value: T;
@@ -91,5 +98,63 @@ export function deleteCache(key: string): void {
     }
   } catch {
     // Ignore on read-only filesystem
+  }
+}
+
+export async function readCacheAsync<T>(key: string): Promise<{
+  record: CachedRecord<T> | null;
+  isExpired: boolean;
+}> {
+  const mem = memCache.get(key) as CachedRecord<T> | undefined;
+  if (mem) {
+    const isExpired = Date.now() >= new Date(mem.expiresAt).getTime();
+    if (!isExpired) {
+      return { record: mem, isExpired: false };
+    }
+  }
+
+  if (isDatabaseAvailable()) {
+    try {
+      const dbRec = await dbReadCache<T>(key);
+      if (dbRec) {
+        memCache.set(key, dbRec);
+        const isExpired = Date.now() >= new Date(dbRec.expiresAt).getTime();
+        return { record: dbRec, isExpired };
+      }
+    } catch (err) {
+      markDatabaseUnavailable(err);
+    }
+  }
+
+  return readCache<T>(key);
+}
+
+export async function writeCacheAsync<T>(
+  key: string,
+  value: T,
+  ttlSeconds: number
+): Promise<CachedRecord<T>> {
+  const record = writeCache(key, value, ttlSeconds);
+
+  if (isDatabaseAvailable()) {
+    try {
+      await dbWriteCache(key, record);
+    } catch (err) {
+      markDatabaseUnavailable(err);
+    }
+  }
+
+  return record;
+}
+
+export async function deleteCacheAsync(key: string): Promise<void> {
+  deleteCache(key);
+
+  if (isDatabaseAvailable()) {
+    try {
+      await dbDeleteCache(key);
+    } catch (err) {
+      markDatabaseUnavailable(err);
+    }
   }
 }

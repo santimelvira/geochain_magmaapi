@@ -1,10 +1,10 @@
 # Laporan Pemindaian Keamanan Dependensi & Inventaris Lisensi Open-Source
 
-> Dihasilkan otomatis oleh `scripts/audit-and-compliance.mjs` pada `2026-12-12T17:57:10.441Z` untuk memenuhi **Bagian 6.5**, **Bagian 7.2**, dan **Bagian 10.7** *Peraturan & Ketentuan Teknis MAGMA API Hackathon 2026*.
+> Dihasilkan otomatis oleh `scripts/audit-and-compliance.mjs` pada `2026-12-12T18:37:10.151Z` untuk memenuhi **Bagian 6.5**, **Bagian 7.2**, dan **Bagian 10.7** *Peraturan & Ketentuan Teknis MAGMA API Hackathon 2026*.
 
 ## 1. Hasil Pemindaian Kebocoran Kredensial (Secret Scan)
 
-- **Berkas Repository Dipindai:** 95 berkas (mengecualikan `.env` lokal yang di-ignore Git)
+- **Berkas Repository Dipindai:** 107 berkas (mengecualikan `.env` lokal yang di-ignore Git)
 - **Temuan Kredensial / Token Bocor:** **0 temuan**
 - **Perlindungan `.gitignore`:** `backend/.env`, `frontend/.env.local`, dan `**/.cache/` terisolasi dari Git.
 
@@ -22,9 +22,11 @@
 | `backend` | `@turf/turf` | `7.5.1` | runtime | `MIT` | git://github.com/Turfjs/turf |
 | `backend` | `dotenv` | `16.6.1` | runtime | `BSD-2-Clause` | git://github.com/motdotla/dotenv |
 | `backend` | `express` | `5.3.0` | runtime | `MIT` | expressjs/express |
+| `backend` | `pg` | `8.23.1` | runtime | `MIT` | git://github.com/brianc/node-postgres |
 | `backend` | `zod` | `4.6.7` | runtime | `MIT` | https://github.com/colinhacks/zod |
 | `backend` | `@types/express` | `5.0.6` | dev | `MIT` | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | `backend` | `@types/node` | `22.20.8` | dev | `MIT` | https://github.com/DefinitelyTyped/DefinitelyTyped |
+| `backend` | `@types/pg` | `8.23.1` | dev | `MIT` | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | `backend` | `tsx` | `4.23.15` | dev | `MIT` | privatenumber/tsx |
 | `backend` | `typescript` | `5.9.3` | dev | `Apache-2.0` | https://github.com/microsoft/TypeScript |
 | `frontend` | `leaflet` | `1.9.4` | runtime | `BSD-2-Clause` | git://github.com/Leaflet/Leaflet |
