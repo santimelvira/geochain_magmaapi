@@ -498,21 +498,69 @@ export function buildAvoidMultiPolygon(reports: RoadConditionReport[], nowMs = D
   };
 }
 
+function computeRouteBbox(routeCoords: [number, number][]): {
+  minLng: number;
+  maxLng: number;
+  minLat: number;
+  maxLat: number;
+} {
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  for (const [lng, lat] of routeCoords) {
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+  return { minLng, maxLng, minLat, maxLat };
+}
+
+function isWithinBboxMargin(
+  coord: Coordinate,
+  bbox: { minLng: number; maxLng: number; minLat: number; maxLat: number },
+  marginKm: number
+): boolean {
+  const marginDeg = marginKm / 110 + 0.05;
+  return (
+    coord.lng >= bbox.minLng - marginDeg &&
+    coord.lng <= bbox.maxLng + marginDeg &&
+    coord.lat >= bbox.minLat - marginDeg &&
+    coord.lat <= bbox.maxLat + marginDeg
+  );
+}
+
+function decimateLineCoords(
+  coords: [number, number][],
+  maxPoints = 300
+): [number, number][] {
+  if (coords.length <= maxPoints) return coords;
+  const out: [number, number][] = [];
+  const step = (coords.length - 1) / (maxPoints - 1);
+  for (let i = 0; i < maxPoints; i += 1) {
+    out.push(coords[Math.min(coords.length - 1, Math.round(i * step))]);
+  }
+  return out;
+}
+
 export function findIntersectingVerifiedClosures(
   routeCoords: [number, number][],
   reports: RoadConditionReport[],
   nowMs = Date.now()
 ): RoadConditionReport[] {
   if (routeCoords.length < 2) return [];
-  const line = turf.lineString(routeCoords);
+  const bbox = computeRouteBbox(routeCoords);
+  const line = turf.lineString(decimateLineCoords(routeCoords, 400));
   const hits: RoadConditionReport[] = [];
 
   for (const rep of reports) {
     if (!isEligibleForRouteAvoidance(rep, nowMs)) continue;
+    const thresholdKm = Math.max(rep.affectedRadiusM / 1000, 0.25);
+    if (!isWithinBboxMargin(rep.coordinate, bbox, thresholdKm + 1)) continue;
 
     const pt = turf.point([rep.coordinate.lng, rep.coordinate.lat]);
     const distKm = turf.pointToLineDistance(pt, line, { units: "kilometers" });
-    const thresholdKm = Math.max(rep.affectedRadiusM / 1000, 0.25);
     if (distKm <= thresholdKm) {
       hits.push(rep);
     }
@@ -560,17 +608,23 @@ export function analyzeRouteWarnings(
 ): RouteHazardWarning[] {
   if (routeCoords.length < 2) return [];
 
-  const line = turf.lineString(routeCoords);
+  const bbox = computeRouteBbox(routeCoords);
+  const line = turf.lineString(decimateLineCoords(routeCoords, 300));
   const warnings: RouteHazardWarning[] = [];
 
   for (const h of hazards) {
     if (h.category === "volcano" && (h.officialLevel ?? 1) < 2) continue;
+    const { highKm, watchKm, parsedRec } = getHazardThresholdsKm(h);
+    const maxSectorKm = parsedRec.sectors.reduce((m, s) => Math.max(m, s.distanceKm), 0);
+    const maxRelevantKm = Math.max(watchKm, maxSectorKm);
+    if (!isWithinBboxMargin(h.coordinate, bbox, maxRelevantKm + 2)) continue;
+
     const pt = turf.point([h.coordinate.lng, h.coordinate.lat]);
     const distKm = Number(turf.pointToLineDistance(pt, line, { units: "kilometers" }).toFixed(2));
-    const { highKm, watchKm, parsedRec } = getHazardThresholdsKm(h);
 
     let intersectsSector: ParsedSectorAdvisory | null = null;
     for (const sec of parsedRec.sectors) {
+      if (distKm > sec.distanceKm + 2) continue;
       const secPoly = buildSectorPolygon(h.coordinate, sec);
       if (turf.booleanIntersects(line, secPoly)) {
         intersectsSector = sec;
@@ -608,6 +662,7 @@ export function analyzeRouteWarnings(
   for (const rep of reports) {
     if (rep.status === "Rejected" || rep.status === "Expired") continue;
     if (Date.parse(rep.expiresAt) <= nowMs) continue;
+    if (!isWithinBboxMargin(rep.coordinate, bbox, 2.0)) continue;
 
     const pt = turf.point([rep.coordinate.lng, rep.coordinate.lat]);
     const distKm = Number(turf.pointToLineDistance(pt, line, { units: "kilometers" }).toFixed(2));
