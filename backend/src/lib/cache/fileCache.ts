@@ -4,7 +4,8 @@ import {
   dbDeleteCache,
   dbReadCache,
   dbWriteCache,
-  isDatabaseConfigured,
+  isDatabaseAvailable,
+  markDatabaseUnavailable,
 } from "../db/postgres";
 
 export interface CachedRecord<T> {
@@ -112,7 +113,7 @@ export async function readCacheAsync<T>(key: string): Promise<{
     }
   }
 
-  if (isDatabaseConfigured()) {
+  if (isDatabaseAvailable()) {
     try {
       const dbRec = await dbReadCache<T>(key);
       if (dbRec) {
@@ -121,11 +122,7 @@ export async function readCacheAsync<T>(key: string): Promise<{
         return { record: dbRec, isExpired };
       }
     } catch (err) {
-      console.warn(
-        `[geochain-backend] Gagal membaca cache PostgreSQL (${key}): ${
-          err instanceof Error ? err.message : "unknown error"
-        }`
-      );
+      markDatabaseUnavailable(err);
     }
   }
 
@@ -139,15 +136,11 @@ export async function writeCacheAsync<T>(
 ): Promise<CachedRecord<T>> {
   const record = writeCache(key, value, ttlSeconds);
 
-  if (isDatabaseConfigured()) {
+  if (isDatabaseAvailable()) {
     try {
       await dbWriteCache(key, record);
     } catch (err) {
-      console.warn(
-        `[geochain-backend] Gagal menulis cache PostgreSQL (${key}): ${
-          err instanceof Error ? err.message : "unknown error"
-        }`
-      );
+      markDatabaseUnavailable(err);
     }
   }
 
@@ -157,15 +150,11 @@ export async function writeCacheAsync<T>(
 export async function deleteCacheAsync(key: string): Promise<void> {
   deleteCache(key);
 
-  if (isDatabaseConfigured()) {
+  if (isDatabaseAvailable()) {
     try {
       await dbDeleteCache(key);
     } catch (err) {
-      console.warn(
-        `[geochain-backend] Gagal menghapus cache PostgreSQL (${key}): ${
-          err instanceof Error ? err.message : "unknown error"
-        }`
-      );
+      markDatabaseUnavailable(err);
     }
   }
 }

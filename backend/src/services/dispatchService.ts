@@ -5,7 +5,8 @@ import {
   dbInsertAidDispatch,
   dbListAidDispatches,
   dbUpdateAidDispatch,
-  isDatabaseConfigured,
+  isDatabaseAvailable,
+  markDatabaseUnavailable,
 } from "../lib/db/postgres";
 import type {
   AgencyCode,
@@ -296,9 +297,15 @@ export async function syncAutoDispatchesFromMagma(
 
       order.webhookDelivered = await sendOptionalAgencyWebhook(order);
 
-      if (isDatabaseConfigured()) {
-        const inserted = await dbInsertAidDispatch(order);
-        if (inserted) createdCount += 1;
+      if (isDatabaseAvailable()) {
+        try {
+          const inserted = await dbInsertAidDispatch(order);
+          if (inserted) createdCount += 1;
+        } catch (err) {
+          markDatabaseUnavailable(err);
+          existing.unshift(order);
+          createdCount += 1;
+        }
       } else {
         existing.unshift(order);
         createdCount += 1;
@@ -307,7 +314,7 @@ export async function syncAutoDispatchesFromMagma(
     }
   }
 
-  if (!isDatabaseConfigured() && createdCount > 0) {
+  if (!isDatabaseAvailable() && createdCount > 0) {
     saveLocalDispatches(existing);
   }
 
@@ -316,8 +323,12 @@ export async function syncAutoDispatchesFromMagma(
 }
 
 export async function listAidDispatchesAsync(): Promise<AidDispatchOrder[]> {
-  if (isDatabaseConfigured()) {
-    return dbListAidDispatches();
+  if (isDatabaseAvailable()) {
+    try {
+      return await dbListAidDispatches();
+    } catch (err) {
+      markDatabaseUnavailable(err);
+    }
   }
   return [...loadLocalDispatches()].sort(
     (a, b) => new Date(b.notifiedAt).getTime() - new Date(a.notifiedAt).getTime()
@@ -370,14 +381,18 @@ export async function createManualAidDispatchAsync(input: {
 
   order.webhookDelivered = await sendOptionalAgencyWebhook(order);
 
-  if (isDatabaseConfigured()) {
-    await dbInsertAidDispatch(order);
-  } else {
-    const orders = loadLocalDispatches();
-    orders.unshift(order);
-    saveLocalDispatches(orders);
+  if (isDatabaseAvailable()) {
+    try {
+      await dbInsertAidDispatch(order);
+      return order;
+    } catch (err) {
+      markDatabaseUnavailable(err);
+    }
   }
 
+  const orders = loadLocalDispatches();
+  orders.unshift(order);
+  saveLocalDispatches(orders);
   return order;
 }
 
@@ -404,11 +419,15 @@ export async function updateAidDispatchStatusAsync(input: {
     note: input.note,
   });
 
-  if (isDatabaseConfigured()) {
-    await dbUpdateAidDispatch(target);
-  } else {
-    saveLocalDispatches(orders);
+  if (isDatabaseAvailable()) {
+    try {
+      await dbUpdateAidDispatch(target);
+      return target;
+    } catch (err) {
+      markDatabaseUnavailable(err);
+    }
   }
 
+  saveLocalDispatches(orders);
   return target;
 }

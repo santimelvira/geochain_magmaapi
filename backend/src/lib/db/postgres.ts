@@ -9,10 +9,31 @@ export interface DbCachedRecord<T> {
 
 const globalForPg = globalThis as unknown as {
   __geochainPgPool?: Pool;
+  __geochainDbUnavailableUntil?: number;
 };
+
+const DB_COOLDOWN_MS = 30_000;
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+export function isDatabaseAvailable(): boolean {
+  if (!isDatabaseConfigured()) return false;
+  const until = globalForPg.__geochainDbUnavailableUntil ?? 0;
+  return Date.now() >= until;
+}
+
+export function markDatabaseUnavailable(err: unknown): void {
+  const now = Date.now();
+  const prevUntil = globalForPg.__geochainDbUnavailableUntil ?? 0;
+  globalForPg.__geochainDbUnavailableUntil = now + DB_COOLDOWN_MS;
+  if (now >= prevUntil) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[geochain-backend] PostgreSQL sementara tidak dapat dijangkau (${msg}). Beralih otomatis ke penyimpanan lokal selama 30 detik.`
+    );
+  }
 }
 
 function getPool(): Pool {
@@ -32,8 +53,12 @@ function getPool(): Pool {
     connectionString,
     max: 5,
     idleTimeoutMillis: 15_000,
-    connectionTimeoutMillis: 8_000,
+    connectionTimeoutMillis: 4_000,
     ssl: isLocal ? undefined : { rejectUnauthorized: false },
+  });
+
+  pool.on("error", (err) => {
+    markDatabaseUnavailable(err);
   });
 
   globalForPg.__geochainPgPool = pool;
