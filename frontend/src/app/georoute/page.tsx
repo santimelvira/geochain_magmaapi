@@ -95,13 +95,22 @@ function GeoRouteContent() {
   const [error, setError] = useState<string | null>(null);
 
   const calculateRoute = useCallback(
-    async (oLat: number, oLng: number, dLat: number, dLng: number, mission: EmergencyMissionType, avoid: boolean) => {
+    async (
+      oLat: number,
+      oLng: number,
+      dLat: number,
+      dLng: number,
+      mission: EmergencyMissionType,
+      avoid: boolean,
+      signal?: AbortSignal
+    ) => {
       setLoading(true);
       setError(null);
       try {
         const res = await fetch("/api/routing", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal,
           body: JSON.stringify({
             origin: { lat: Number(oLat), lng: Number(oLng) },
             destination: { lat: Number(dLat), lng: Number(dLng) },
@@ -109,7 +118,9 @@ function GeoRouteContent() {
             avoidVerifiedClosures: avoid,
           }),
         });
+        if (signal?.aborted) return;
         const json = await res.json();
+        if (signal?.aborted) return;
         if (!res.ok || !json.success) {
           setPlan(null);
           setSelectedRouteId(null);
@@ -119,17 +130,19 @@ function GeoRouteContent() {
           setSelectedRouteId(json.data?.routes?.[0]?.id ?? null);
           if (json.attribution) setAttribution(json.attribution);
         }
-      } catch {
+      } catch (err) {
+        if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) return;
         setPlan(null);
         setError("Gagal menghubungi layanan routing GEOCHAIN.");
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       }
     },
     []
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     const oLat = preset.defaultOrigin.coordinate.lat;
     const oLng = preset.defaultOrigin.coordinate.lng;
     const hasQueryDest =
@@ -144,7 +157,8 @@ function GeoRouteContent() {
     setOriginLng(oLng);
     setDestLat(dLat);
     setDestLng(dLng);
-    calculateRoute(oLat, oLng, dLat, dLng, missionType, avoidVerified);
+    void calculateRoute(oLat, oLng, dLat, dLng, missionType, avoidVerified, controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetId]);
 

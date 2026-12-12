@@ -57,8 +57,9 @@ interface RawRoutePath {
   isAvoidedDetour?: boolean;
 }
 
-const ORS_REQUEST_TIMEOUT_MS = 10_000;
-const OSRM_REQUEST_TIMEOUT_MS = 8_000;
+const ORS_REQUEST_TIMEOUT_MS = 8_000;
+const OSRM_REQUEST_TIMEOUT_MS = 5_000;
+const EXTRA_PROBE_BUDGET_MS = 8_000;
 
 async function fetchOpenRouteService(
   input: RouteRequestInput,
@@ -296,7 +297,7 @@ export async function planEmergencyRoute(
             now
           );
           if (hitClosures.length > 0) {
-            for (const offsetKm of [2.5, 4.0, 6.0]) {
+            for (const offsetKm of [3.0, 5.5]) {
               const [wpLeft, wpRight] = computeDetourWaypoints(
                 input.origin,
                 input.destination,
@@ -322,8 +323,8 @@ export async function planEmergencyRoute(
         }
       }
 
-      // 2. Pastikan tersedia hingga 3 alternatif rute nyata untuk dibandingkan (Tercepat, Lebih Aman, Alternatif Lain)
-      if (rawRoutes.length < 3) {
+      // 2. Pastikan tersedia hingga 3 alternatif rute nyata untuk dibandingkan jika anggaran waktu masih cukup
+      if (rawRoutes.length < 3 && Date.now() - now < EXTRA_PROBE_BUDGET_MS) {
         const [latLeft, latRight] = computeCorridorLateralWaypoints(
           input.origin,
           input.destination,
@@ -355,7 +356,7 @@ export async function planEmergencyRoute(
     );
     if (!isDup) uniqueRaw.push(rt);
   }
-  const topCandidates = uniqueRaw.slice(0, 5);
+  const topCandidates = uniqueRaw.slice(0, 3);
 
   // Evaluasi paralel: bahaya MAGMA + laporan jalan + profil elevasi DEM (Open-Meteo Copernicus DEM)
   const evaluated = await Promise.all(

@@ -3,7 +3,7 @@ import { haversineDistanceKm } from "../lib/geo/spatial";
 import type { RouteHazardWarning, RouteTerrainProfile } from "../types";
 
 const ELEVATION_API_URL = "https://api.open-meteo.com/v1/elevation";
-const ELEVATION_TIMEOUT_MS = 4_500;
+const ELEVATION_TIMEOUT_MS = 3_000;
 const MAX_SAMPLE_POINTS = 14;
 
 /**
