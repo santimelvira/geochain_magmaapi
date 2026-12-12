@@ -10,6 +10,16 @@ const STATUS_STYLES: Record<string, string> = {
   Expired: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
+const STATUS_DOT_STYLES: Record<string, string> = {
+  New: "bg-blue-600",
+  Pending: "bg-amber-500",
+  Reviewed: "bg-indigo-600",
+  "Needs Confirmation": "bg-amber-500",
+  Verified: "bg-emerald-600",
+  Rejected: "bg-slate-500",
+  Expired: "bg-slate-400",
+};
+
 interface StatusBadgeProps {
   status: VerificationStatus | string;
   label?: string;
@@ -18,8 +28,9 @@ interface StatusBadgeProps {
 export function StatusBadge({ status, label }: StatusBadgeProps) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLES[status] ?? "border-slate-200 bg-slate-50 text-slate-700"}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${STATUS_STYLES[status] ?? "border-slate-200 bg-slate-50 text-slate-700"}`}
     >
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_STYLES[status] ?? "bg-slate-400"}`} />
       {label ?? status}
     </span>
   );

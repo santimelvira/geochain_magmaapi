@@ -7,11 +7,8 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Building2,
   CheckCircle2,
   ClipboardList,
-  Map as MapIcon,
-  Navigation,
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
@@ -22,14 +19,15 @@ import { SectionHeader } from "@/components/shared/SectionHeader";
 import { MapSkeleton, Skeleton, StatCardsSkeleton, TableSkeleton } from "@/components/shared/Skeletons";
 import { StatCard } from "@/components/shared/StatCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { ScenarioDataBadge } from "@/components/shared/ScenarioDataBadge";
 import { ROAD_CATEGORY_LABELS, STUDY_AREA_PRESETS } from "@/constants/attribution";
 import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
+import { isScenarioReport } from "@/utils/reportData";
 import type {
   DataAttribution,
   HazardFeedPayload,
   NormalizedHazardEvent,
   OsmFacilitiesPayload,
-  PublicFacility,
   RoadConditionReport,
 } from "@/types";
 
@@ -80,13 +78,6 @@ function eventCategoryLabel(category: NormalizedHazardEvent["category"]): string
   return labels[category];
 }
 
-function facilityCount(
-  facilities: PublicFacility[] | undefined,
-  category: PublicFacility["category"]
-): number | string {
-  return facilities ? facilities.filter((facility) => facility.category === category).length : "—";
-}
-
 export default function DashboardPage() {
   const [feed, setFeed] = useState<HazardFeedPayload | null>(null);
   const [attribution, setAttribution] = useState<DataAttribution | null>(null);
@@ -95,9 +86,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [sourceErrors, setSourceErrors] = useState<SourceError[]>([]);
 
-  const loadAll = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setSourceErrors([]);
+  const fetchAll = useCallback(async (signal?: AbortSignal) => {
     const [magmaResult, reportsResult, osmResult] = await Promise.allSettled([
       fetchApiEnvelope<HazardFeedPayload>("/api/magma", signal),
       fetchApiEnvelope<RoadConditionReport[]>("/api/reports", signal),
@@ -107,8 +96,13 @@ export default function DashboardPage() {
       ),
     ]);
 
-    if (signal?.aborted) return;
+    if (signal?.aborted) return null;
 
+    return { magmaResult, reportsResult, osmResult };
+  }, []);
+
+  const applyResults = useCallback(
+    ({ magmaResult, reportsResult, osmResult }: NonNullable<Awaited<ReturnType<typeof fetchAll>>>) => {
     const errors: SourceError[] = [];
     if (magmaResult.status === "fulfilled") {
       setFeed(magmaResult.value.data);
@@ -140,13 +134,25 @@ export default function DashboardPage() {
 
     setSourceErrors(errors);
     setLoading(false);
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadAll(controller.signal);
+    void fetchAll(controller.signal).then((results) => {
+      if (results) applyResults(results);
+    });
     return () => controller.abort();
-  }, [loadAll]);
+  }, [applyResults, fetchAll]);
+
+  function handleRefresh() {
+    setLoading(true);
+    setSourceErrors([]);
+    void fetchAll().then((results) => {
+      if (results) applyResults(results);
+    });
+  }
 
   const events = useMemo(() => getEvents(feed), [feed]);
   const recentEvents = events.slice(0, 4);
@@ -157,6 +163,7 @@ export default function DashboardPage() {
         .slice(0, 5),
     [reports]
   );
+  const scenarioReportCount = reports?.filter(isScenarioReport).length ?? 0;
   const verifiedCount = reports?.filter((report) => report.status === "Verified").length;
   const inspectionCount = reports?.filter(
     (report) => report.status === "Pending" || report.status === "Needs Confirmation"
@@ -172,7 +179,7 @@ export default function DashboardPage() {
         action={
           <button
             type="button"
-            onClick={() => void loadAll()}
+            onClick={handleRefresh}
             disabled={loading}
             className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
           >
@@ -184,6 +191,19 @@ export default function DashboardPage() {
 
       <AttributionBanner attribution={attribution} />
 
+      {reports && scenarioReportCount > 0 && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950"
+        >
+          <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <p>
+            <strong>{scenarioReportCount} laporan bertanda Data skenario.</strong> Angka ringkasan
+            mencakup data ini; laporan skenario juga ditandai pada daftar dan peta.
+          </p>
+        </div>
+      )}
+
       {sourceErrors.length > 0 && (
         <div className="space-y-2">
           {sourceErrors.map((error) => (
@@ -191,7 +211,7 @@ export default function DashboardPage() {
               key={error.source}
               title={`Data ${error.source} tidak tersedia`}
               description={error.message}
-              onRetry={() => void loadAll()}
+              onRetry={handleRefresh}
             />
           ))}
         </div>
@@ -302,31 +322,51 @@ export default function DashboardPage() {
               />
             ) : (
               recentEvents.map((event) => (
-                <article key={`${event.category}-${event.id}`} className="rounded-lg border border-slate-200 p-3.5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">{event.title}</p>
-                      <p className="mt-1 text-xs text-slate-600">{event.region}</p>
+                <Link
+                  key={`${event.category}-${event.id}`}
+                  href={`/hazards/${encodeURIComponent(event.id)}`}
+                  aria-label={`Lihat detail kejadian ${event.title}`}
+                  className="group block cursor-pointer rounded-lg border border-slate-200 bg-white p-3.5 transition duration-200 hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-50/40 hover:shadow-md hover:shadow-blue-900/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                >
+                  <article>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900 transition-colors group-hover:text-blue-800">
+                          {event.title}
+                        </p>
+                        <p className="mt-1 truncate text-xs text-slate-600">{event.region}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                          {eventCategoryLabel(event.category)}
+                        </span>
+                      </div>
                     </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700">
-                      {eventCategoryLabel(event.category)}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span>{formatDate(event.publishedAt)}</span>
-                    <span className="font-medium text-slate-600">Sumber: MAGMA Indonesia, PVMBG</span>
-                  </div>
-                  <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-600">
-                    {event.summary || event.officialStatus}
-                  </p>
-                </article>
+                    <p className="mt-2 text-[11px] font-medium text-slate-700">
+                      Status aktivitas: <span className="font-semibold text-[#101D35]">{event.officialStatus}</span>
+                    </p>
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-600">
+                      {event.summary || event.officialStatus}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                      <span>{formatDate(event.publishedAt)}</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-blue-700 transition-colors group-hover:text-blue-900">
+                        Sumber: MAGMA Indonesia, PVMBG
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-0.5"
+                        />
+                      </span>
+                    </div>
+                  </article>
+                </Link>
               ))
             )}
           </div>
         </div>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+      <section aria-label="Laporan kondisi jalan terbaru">
         <div className="min-w-0 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5 sm:p-5">
           <SectionHeader
             title="Laporan kondisi jalan terbaru"
@@ -344,7 +384,17 @@ export default function DashboardPage() {
             {loading && reports === null ? (
               <TableSkeleton rows={3} />
             ) : reports === null ? (
-              <EmptyState title="Laporan belum tersedia" description="Layanan laporan tidak dapat dimuat." />
+              <ErrorState
+                title="Laporan belum tersedia"
+                description="Layanan laporan tidak dapat dimuat."
+                onRetry={() => {
+                  setLoading(true);
+                  setSourceErrors([]);
+                  void fetchAll().then((results) => {
+                    if (results) applyResults(results);
+                  });
+                }}
+              />
             ) : recentReports.length === 0 ? (
               <EmptyState title="Belum ada laporan kondisi jalan" />
             ) : (
@@ -359,11 +409,7 @@ export default function DashboardPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <p className="truncate text-sm font-semibold text-slate-900">{report.roadName}</p>
-                      {report.status === "Pending" && (
-                        <span className="shrink-0 rounded-full bg-blue-700 px-2 py-0.5 text-[9px] font-bold tracking-wide text-white">
-                          NEW
-                        </span>
-                      )}
+                      {isScenarioReport(report) && <ScenarioDataBadge />}
                     </div>
                     <StatusBadge status={report.status} />
                   </div>
@@ -382,74 +428,7 @@ export default function DashboardPage() {
             )}
           </div>
         </div>
-
-        <div className="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5 sm:p-5">
-          <SectionHeader
-            title="Ringkasan infrastruktur"
-            description="Jumlah fasilitas berdasarkan data yang diterima dari area studi."
-            action={
-              <Link href="/infrastructure" className="text-xs font-semibold text-blue-700 hover:text-blue-900">
-                Lihat fasilitas <ArrowRight aria-hidden="true" className="inline h-3.5 w-3.5" />
-              </Link>
-            }
-          />
-          {loading && !osm ? (
-            <div className="mt-4">
-              <div role="status" aria-label="Memuat fasilitas" aria-busy="true" className="grid grid-cols-2 gap-3">
-                {Array.from({ length: 4 }, (_, index) => (
-                  <Skeleton key={index} className="h-20 rounded-xl" />
-                ))}
-              </div>
-            </div>
-          ) : !osm ? (
-            <div className="mt-4">
-              <EmptyState title="Data fasilitas belum tersedia" description="Jumlah fasilitas tidak ditampilkan tanpa data sumber." />
-            </div>
-          ) : (
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <FacilityMetric label="Rumah sakit" value={facilityCount(osm.facilities, "hospital")} icon={Building2} />
-              <FacilityMetric label="Puskesmas / klinik" value={facilityCount(osm.facilities, "clinic")} icon={Activity} />
-              <FacilityMetric label="Pos pemadam" value={facilityCount(osm.facilities, "fire_station")} icon={ShieldAlert} />
-              <FacilityMetric label="Fasilitas SAR" value="—" icon={Navigation} detail="Kategori belum tersedia pada kontrak fasilitas" />
-            </div>
-          )}
-          {osm && (
-            <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-              Sumber: <span className="font-semibold">{osm.source}</span>
-              {osm.isFallback && (
-                <span className="ml-1 font-semibold text-amber-700">· fallback, bukan data OSM langsung</span>
-              )}
-            </p>
-          )}
-          {sourceErrors.length > 0 && (
-            <p className="mt-3 flex items-center gap-1.5 text-[11px] text-amber-800">
-              <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
-              Sebagian sumber data belum tersedia.
-            </p>
-          )}
-        </div>
       </section>
-
-    </div>
-  );
-}
-
-interface FacilityMetricProps {
-  label: string;
-  value: number | string;
-  icon: typeof Building2;
-  detail?: string;
-}
-
-function FacilityMetric({ label, value, icon: Icon, detail }: FacilityMetricProps) {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-        <Icon aria-hidden="true" className="h-4 w-4 text-blue-700" />
-        {label}
-      </div>
-      <p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{value}</p>
-      {detail && <p className="mt-1 text-[10px] leading-4 text-slate-500">{detail}</p>}
     </div>
   );
 }

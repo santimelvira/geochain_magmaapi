@@ -138,15 +138,10 @@ export function DashboardSkeleton() {
           <div className="mt-4"><RowsSkeleton rows={3} /></div>
         </PanelSkeleton>
       </div>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
-        <PanelSkeleton><RowsSkeleton rows={4} /></PanelSkeleton>
-        <PanelSkeleton>
-          <PanelHeadingSkeleton />
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-20 rounded-xl" />)}
-          </div>
-        </PanelSkeleton>
-      </div>
+      <PanelSkeleton>
+        <PanelHeadingSkeleton />
+        <div className="mt-4"><RowsSkeleton rows={4} /></div>
+      </PanelSkeleton>
     </SkeletonPage>
   );
 }

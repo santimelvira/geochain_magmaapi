@@ -21,7 +21,7 @@ export function LoadingState({ title, description }: StateProps) {
 
 export function EmptyState({ title, description }: StateProps) {
   return (
-    <div className="flex min-h-28 flex-col items-center justify-center rounded-xl border border-dashed border-blue-200 bg-blue-50/40 px-4 py-6 text-center">
+    <div className="flex min-h-28 flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200 bg-gradient-to-b from-white to-blue-50/70 px-4 py-6 text-center">
       <MapPinOff aria-hidden="true" className="mb-2 h-5 w-5 text-slate-400" />
       <p className="text-sm font-semibold text-slate-700">{title}</p>
       {description && <p className="mt-1 max-w-md text-xs leading-5 text-slate-500">{description}</p>}

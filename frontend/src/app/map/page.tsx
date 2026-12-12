@@ -87,6 +87,8 @@ export default function MapPage() {
   const [reports, setReports] = useState<RoadConditionReport[] | null>(null);
   const [coreLoading, setCoreLoading] = useState(true);
   const [osmLoading, setOsmLoading] = useState(true);
+  const [coreReloadKey, setCoreReloadKey] = useState(0);
+  const [osmReloadKey, setOsmReloadKey] = useState(0);
   const [sourceErrors, setSourceErrors] = useState<SourceError[]>([]);
 
   const [showHazards, setShowHazards] = useState(true);
@@ -145,7 +147,7 @@ export default function MapPage() {
 
     void loadCoreData();
     return () => controller.abort();
-  }, []);
+  }, [coreReloadKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -175,7 +177,7 @@ export default function MapPage() {
 
     void loadFacilities();
     return () => controller.abort();
-  }, [studyAreaId]);
+  }, [osmReloadKey, studyAreaId]);
 
   async function handleInspectLocation(coord: Coordinate) {
     setClickedCoord(coord);
@@ -261,7 +263,21 @@ export default function MapPage() {
       <AttributionBanner attribution={attribution} compact />
 
       {sourceErrors.map((error) => (
-        <ErrorState key={error.source} title={`Data ${error.source} tidak tersedia`} description={error.message} />
+        <ErrorState
+          key={error.source}
+          title={`Data ${error.source} tidak tersedia`}
+          description={error.message}
+          onRetry={() => {
+            setSourceErrors((current) => current.filter((item) => item.source !== error.source));
+            if (error.source === "infrastruktur") {
+              setOsmLoading(true);
+              setOsmReloadKey((key) => key + 1);
+            } else {
+              setCoreLoading(true);
+              setCoreReloadKey((key) => key + 1);
+            }
+          }}
+        />
       ))}
 
       <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">

@@ -3,10 +3,11 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Building2, Navigation, Search } from "lucide-react";
+import { AlertTriangle, Building2, Clock3, Database, Navigation, Search } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
 import { ErrorState } from "@/components/shared/DataState";
 import { CardSkeleton, MapSkeleton } from "@/components/shared/Skeletons";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
 import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
 import type {
@@ -33,6 +34,16 @@ const CATEGORY_LABELS: Record<FacilityCategory, string> = {
   logistics_hub: "Gudang Logistik",
 };
 
+function formatFetchedAt(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Waktu pengambilan tidak tersedia";
+  return `${new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(date)} WIB`;
+}
+
 export default function InfrastructurePage() {
   const [studyAreaId, setStudyAreaId] = useState(STUDY_AREA_PRESETS[0].id);
   const [osm, setOsm] = useState<OsmFacilitiesPayload | null>(null);
@@ -48,10 +59,6 @@ export default function InfrastructurePage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setLoadError(null);
-    setOsm(null);
-    setAttribution(null);
     fetchApiEnvelope<OsmFacilitiesPayload>(
       `/api/osm?studyAreaId=${encodeURIComponent(studyAreaId)}`,
       controller.signal
@@ -79,31 +86,71 @@ export default function InfrastructurePage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
-            Infrastruktur &amp; Fasilitas Layanan Darurat
-          </h1>
-          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+      <PageHeader
+        eyebrow="Akses Layanan Darurat"
+        title="Infrastruktur &amp; Fasilitas Layanan Darurat"
+        description={
+          <>
             Daftar rumah sakit, puskesmas, pos pemadam kebakaran, dan posko pada area studi dari
             OpenStreetMap, siap dipilih sebagai tujuan di <strong>GeoRoute</strong>.
-          </p>
-        </div>
-
-        <select
-          value={studyAreaId}
-          onChange={(e) => setStudyAreaId(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
-        >
-          {STUDY_AREA_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </div>
+          </>
+        }
+        action={
+          <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            Area studi
+            <select
+              value={studyAreaId}
+              onChange={(e) => {
+                setLoading(true);
+                setLoadError(null);
+                setOsm(null);
+                setAttribution(null);
+                setStudyAreaId(e.target.value);
+              }}
+              className="min-w-40 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+            >
+              {STUDY_AREA_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        }
+      />
 
       <AttributionBanner attribution={attribution} compact />
+
+      {osm && (
+        <section
+          role="status"
+          className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${
+            osm.isFallback
+              ? "border-amber-300 bg-amber-50 text-amber-950"
+              : "border-blue-200 bg-blue-50 text-blue-950"
+          }`}
+        >
+          {osm.isFallback ? (
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          ) : (
+            <Database aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+          )}
+          <div className="min-w-0">
+            <p className="text-xs font-bold">
+              {osm.isFallback
+                ? "Fallback lokal — bukan data OpenStreetMap live"
+                : "Data fasilitas dari OpenStreetMap (Overpass)"}
+            </p>
+            <p className="mt-1 break-words text-[11px] leading-5">
+              Sumber: {osm.source}
+            </p>
+            <p className="inline-flex flex-wrap items-center gap-1 text-[11px] leading-5">
+              <Clock3 aria-hidden="true" className="h-3 w-3" />
+              Diambil: {formatFetchedAt(osm.fetchedAt)}
+            </p>
+          </div>
+        </section>
+      )}
 
       <GeoChainMap
         center={preset.center}
@@ -155,7 +202,13 @@ export default function InfrastructurePage() {
         <ErrorState
           title="Data fasilitas tidak tersedia"
           description={loadError}
-          onRetry={() => setReloadKey((key) => key + 1)}
+          onRetry={() => {
+            setLoading(true);
+            setLoadError(null);
+            setOsm(null);
+            setAttribution(null);
+            setReloadKey((key) => key + 1);
+          }}
         />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">

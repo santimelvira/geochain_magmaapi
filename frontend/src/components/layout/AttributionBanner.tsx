@@ -28,7 +28,7 @@ export function AttributionBanner({ attribution, compact = false }: AttributionB
       className={`rounded-xl border px-4 py-3.5 text-xs shadow-sm ${
         isStale
           ? "border-amber-300 bg-amber-50 text-amber-950"
-          : "border-slate-200 bg-white text-slate-700"
+          : "border-blue-100 bg-white text-slate-700 shadow-blue-900/5"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -38,7 +38,7 @@ export function AttributionBanner({ attribution, compact = false }: AttributionB
           ) : (
             <Info className="h-4 w-4 text-blue-600 shrink-0" />
           )}
-          <span className="font-semibold text-slate-900">
+          <span className="font-semibold text-[#101D35]">
             Sumber Resmi: {attribution?.source ?? MAGMA_ATTRIBUTION_SOURCE}
           </span>
           <a

@@ -6,7 +6,10 @@
   --geochain-navy: #101d35;
   --geochain-navy-secondary: #172b4d;
   --geochain-blue: #2563eb;
-  --geochain-background: #f5f7fb;
+  --geochain-background: #f5f8fc;
+  --geochain-light-blue: #eaf3ff;
+  --geochain-border: #dbeafe;
+  --geochain-muted: #64748b;
 }
 
 body {
@@ -25,6 +28,69 @@ body {
 
 .leaflet-control-attribution {
   font-size: 10px !important;
+}
+
+.app-content {
+  color: var(--geochain-navy);
+}
+
+.app-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border-color: #cbd5e1;
+  border-radius: 0.75rem;
+  background-color: #fff;
+  color: #101d35;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+.app-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)::placeholder {
+  color: #94a3b8;
+}
+
+.app-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
+  border-color: #2563eb;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 14%);
+}
+
+.app-content input[type="checkbox"],
+.app-content input[type="radio"] {
+  accent-color: #2563eb;
+}
+
+.app-content button,
+.app-content a {
+  transition-duration: 160ms;
+}
+
+.app-content button:disabled {
+  cursor: not-allowed;
+}
+
+.app-content :is(section, article, form, div).rounded-2xl.border.bg-white,
+.app-content :is(section, article, form, div).rounded-xl.border.bg-white {
+  border-color: var(--geochain-border);
+  box-shadow: 0 5px 18px rgb(16 29 53 / 5%);
+}
+
+.app-content table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.app-content table thead {
+  background-color: #f5f8fc;
+}
+
+.app-content table th {
+  color: #475569;
+  font-weight: 700;
+}
+
+.app-content table tbody tr:hover {
+  background-color: #f8fbff;
 }
 
 :focus-visible {

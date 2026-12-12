@@ -1,4 +1,5 @@
 import { MAGMA_ATTRIBUTION_SOURCE, MAGMA_DISCLAIMER, MAGMA_OFFICIAL_URL } from "@/constants/attribution";
+import { PageHeader } from "@/components/shared/PageHeader";
 
 const OPEN_SOURCE_COMPONENTS = [
   { name: "Next.js (frontend/)", version: "16.x", role: "Frontend Web App & API Proxy Rewrite", license: "MIT" },
@@ -18,19 +19,20 @@ const OPEN_SOURCE_COMPONENTS = [
 export default function SettingsPage() {
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">
-          Pengaturan, Transparansi Data &amp; Lisensi Open-Source
-        </h1>
-        <p className="text-xs text-slate-600">
-          Ringkasan kepatuhan teknis, keamanan akses API MAGMA, atribusi data, dan daftar komponen
-          perangkat lunak terbuka GEOCHAIN (arsitektur terpisah <code>frontend/</code> &amp;{" "}
-          <code>backend/</code>).
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Transparansi &amp; Informasi"
+        title="Pengaturan, Transparansi Data &amp; Lisensi Open-Source"
+        description={
+          <>
+            Ringkasan kepatuhan teknis, keamanan akses API MAGMA, atribusi data, dan daftar komponen
+            perangkat lunak terbuka GEOCHAIN (arsitektur terpisah <code>frontend/</code> &amp;{" "}
+            <code>backend/</code>).
+          </>
+        }
+      />
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 text-xs space-y-2">
-        <h2 className="text-sm font-bold text-slate-900">Atribusi &amp; Batasan Sistem</h2>
+      <section className="space-y-2 rounded-2xl border border-blue-100 bg-white p-5 text-xs shadow-sm shadow-blue-900/5">
+        <h2 className="text-sm font-bold text-[#101D35]">Atribusi &amp; Batasan Sistem</h2>
         <p>
           <strong>Sumber Resmi Kebencanaan:</strong> {MAGMA_ATTRIBUTION_SOURCE} (
           <a
@@ -61,8 +63,8 @@ export default function SettingsPage() {
         </ul>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="text-sm font-bold text-slate-900">
+      <section className="rounded-2xl border border-blue-100 bg-white p-5 shadow-sm shadow-blue-900/5">
+        <h2 className="text-sm font-bold text-[#101D35]">
           Daftar Komponen Open-Source &amp; Lisensi
         </h2>
         <div className="mt-3 overflow-x-auto">

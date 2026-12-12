@@ -51,10 +51,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => controller.abort();
   }, [pathname]);
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
   async function handleLogout() {
     await fetch("/api/auth/login", { method: "DELETE" });
     setUser(null);
@@ -68,8 +64,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : "Profil petugas";
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F5F7FB] text-slate-900">
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
+    <div className="app-shell flex min-h-screen flex-col bg-[#F5F8FC] text-slate-900">
+      <header className="sticky top-0 z-40 border-b border-blue-100 bg-white/95 shadow-sm shadow-blue-900/5 backdrop-blur">
         <div className="mx-auto flex min-h-16 w-full items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
           <button
             type="button"
@@ -265,7 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
 
-      <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:px-10 2xl:px-12">
+      <main className="app-content min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:px-10 2xl:px-12">
         <div className="w-full">{children}</div>
       </main>
 

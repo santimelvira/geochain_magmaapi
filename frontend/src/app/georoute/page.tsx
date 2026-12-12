@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import {
+  ArrowDownUp,
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
@@ -14,6 +15,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
+import { EmptyState } from "@/components/shared/DataState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { GeoRouteSkeleton, MapSkeleton, RouteResultsSkeleton } from "@/components/shared/Skeletons";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
 import type {
@@ -89,6 +92,7 @@ function GeoRouteContent() {
   const [feed, setFeed] = useState<HazardFeedPayload | null>(null);
   const [reports, setReports] = useState<RoadConditionReport[]>([]);
   const [plan, setPlan] = useState<RoutePlanResponse | null>(null);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [attribution, setAttribution] = useState<DataAttribution | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +101,26 @@ function GeoRouteContent() {
     async (oLat: number, oLng: number, dLat: number, dLng: number, mission: EmergencyMissionType, avoid: boolean) => {
       setLoading(true);
       setError(null);
+      setPlan(null);
+      setSelectedRouteId(null);
+      if (
+        !Number.isFinite(oLat) ||
+        !Number.isFinite(oLng) ||
+        !Number.isFinite(dLat) ||
+        !Number.isFinite(dLng) ||
+        oLat < -90 ||
+        oLat > 90 ||
+        dLat < -90 ||
+        dLat > 90 ||
+        oLng < -180 ||
+        oLng > 180 ||
+        dLng < -180 ||
+        dLng > 180
+      ) {
+        setError("Periksa koordinat asal dan tujuan; lintang harus -90 hingga 90 dan bujur -180 hingga 180.");
+        setLoading(false);
+        return;
+      }
       try {
         const res = await fetch("/api/routing", {
           method: "POST",
@@ -113,6 +137,11 @@ function GeoRouteContent() {
           setError(json.error || "Gagal menghitung rute.");
         } else {
           setPlan(json.data);
+          const preferredRoute =
+            json.data.routes.find(
+              (route: RouteCandidate) => route.routeStatus === "recommended_fastest"
+            ) ?? json.data.routes[0];
+          setSelectedRouteId(preferredRoute?.id ?? null);
           if (json.attribution) setAttribution(json.attribution);
         }
       } catch {
@@ -135,13 +164,11 @@ function GeoRouteContent() {
       Number.isFinite(Number(qDestLng));
     const dLat = hasQueryDest ? Number(qDestLat) : preset.defaultDestination.coordinate.lat;
     const dLng = hasQueryDest ? Number(qDestLng) : preset.defaultDestination.coordinate.lng;
-    setOriginLat(oLat);
-    setOriginLng(oLng);
-    setDestLat(dLat);
-    setDestLng(dLng);
+    // This initial effect starts the route request; subsequent preset changes run from the select handler.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     calculateRoute(oLat, oLng, dLat, dLng, missionType, avoidVerified);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetId]);
+  }, []);
 
   useEffect(() => {
     Promise.all([
@@ -159,6 +186,36 @@ function GeoRouteContent() {
   function handlePlanRoute(e: React.FormEvent) {
     e.preventDefault();
     calculateRoute(originLat, originLng, destLat, destLng, missionType, avoidVerified);
+  }
+
+  function handlePresetChange(nextPresetId: string) {
+    const nextPreset =
+      STUDY_AREA_PRESETS.find((area) => area.id === nextPresetId) ?? STUDY_AREA_PRESETS[0];
+    const oLat = nextPreset.defaultOrigin.coordinate.lat;
+    const oLng = nextPreset.defaultOrigin.coordinate.lng;
+    const hasQueryDest =
+      nextPresetId === initialPreset &&
+      qDestLat !== null &&
+      qDestLng !== null &&
+      Number.isFinite(Number(qDestLat)) &&
+      Number.isFinite(Number(qDestLng));
+    const dLat = hasQueryDest ? Number(qDestLat) : nextPreset.defaultDestination.coordinate.lat;
+    const dLng = hasQueryDest ? Number(qDestLng) : nextPreset.defaultDestination.coordinate.lng;
+
+    setPresetId(nextPresetId);
+    setOriginLat(oLat);
+    setOriginLng(oLng);
+    setDestLat(dLat);
+    setDestLng(dLng);
+    calculateRoute(oLat, oLng, dLat, dLng, missionType, avoidVerified);
+  }
+
+  function handleSwapLocations() {
+    setOriginLat(destLat);
+    setOriginLng(destLng);
+    setDestLat(originLat);
+    setDestLng(originLng);
+    calculateRoute(destLat, destLng, originLat, originLng, missionType, avoidVerified);
   }
 
   function handleMapClick(coord: Coordinate) {
@@ -179,36 +236,38 @@ function GeoRouteContent() {
     ...(feed?.earthquakes ?? []),
     ...(feed?.groundMovements ?? []),
   ];
+  const routesForMap = plan?.routes.filter(
+    (route) => route.id === selectedRouteId
+  ) ?? [];
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
-            GeoRoute — Perencanaan Rute Evakuasi &amp; Distribusi Bantuan
-          </h1>
-          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+      <PageHeader
+        eyebrow="Perencanaan Rute"
+        title="GeoRoute — Perencanaan Rute Evakuasi &amp; Distribusi Bantuan"
+        description={
+          <>
             Memisahkan secara visual <strong>rute tercepat bebas hambatan (hijau utuh)</strong>{" "}
             dengan <strong>jalur terdampak jalan rusak terverifikasi (merah titik-titik)</strong>.
-          </p>
-        </div>
-
-        {/* Visual Legend Pill Strip */}
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
-            <span className="inline-block h-1.5 w-5 rounded bg-emerald-600" />
-            Rute Tercepat
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-blue-800">
-            <span className="inline-block w-5 border-t-[3px] border-dashed border-blue-600" />
-            Alternatif
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-red-800">
-            <span className="inline-block w-5 border-t-[3px] border-dotted border-red-600" />
-            Jalur Rusak
-          </span>
-        </div>
-      </div>
+          </>
+        }
+        action={
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-blue-100 bg-white/90 px-3.5 py-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+              <span className="inline-block h-1.5 w-5 rounded bg-emerald-600" />
+              Rute Tercepat
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-blue-800">
+              <span className="inline-block w-5 border-t-[3px] border-dashed border-blue-600" />
+              Alternatif
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-semibold text-red-800">
+              <span className="inline-block w-5 border-t-[3px] border-dotted border-red-600" />
+              Jalur Rusak
+            </span>
+          </div>
+        }
+      />
 
       <AttributionBanner attribution={attribution} compact />
 
@@ -221,7 +280,7 @@ function GeoRouteContent() {
             <label className="block text-xs font-semibold text-slate-700">Koridor Area Studi</label>
             <select
               value={presetId}
-              onChange={(e) => setPresetId(e.target.value)}
+              onChange={(e) => handlePresetChange(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
             >
               {STUDY_AREA_PRESETS.map((p) => (
@@ -249,7 +308,7 @@ function GeoRouteContent() {
           </div>
 
           {/* Titik A */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-700 text-[10px] text-white">
@@ -273,6 +332,9 @@ function GeoRouteContent() {
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="number"
+                required
+                min={-90}
+                max={90}
                 step="0.0001"
                 value={originLat}
                 onChange={(e) => setOriginLat(Number(e.target.value))}
@@ -281,6 +343,9 @@ function GeoRouteContent() {
               />
               <input
                 type="number"
+                required
+                min={-180}
+                max={180}
                 step="0.0001"
                 value={originLng}
                 onChange={(e) => setOriginLng(Number(e.target.value))}
@@ -291,7 +356,18 @@ function GeoRouteContent() {
           </div>
 
           {/* Titik B */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleSwapLocations}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
+            >
+              <ArrowDownUp className="h-3.5 w-3.5" />
+              Tukar asal dan tujuan
+            </button>
+          </div>
+          <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-800">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-700 text-[10px] text-white">
@@ -315,6 +391,9 @@ function GeoRouteContent() {
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="number"
+                required
+                min={-90}
+                max={90}
                 step="0.0001"
                 value={destLat}
                 onChange={(e) => setDestLat(Number(e.target.value))}
@@ -323,6 +402,9 @@ function GeoRouteContent() {
               />
               <input
                 type="number"
+                required
+                min={-180}
+                max={180}
                 step="0.0001"
                 value={destLng}
                 onChange={(e) => setDestLng(Number(e.target.value))}
@@ -372,23 +454,30 @@ function GeoRouteContent() {
               <strong>{pickMode === "origin" ? "Titik A (Asal)" : "Titik B (Tujuan)"}</strong>.
             </div>
           )}
-          <GeoChainMap
-            center={{ lat: (originLat + destLat) / 2, lng: (originLng + destLng) / 2 }}
-            zoom={11}
-            hazards={hazards}
-            reports={reports}
-            routes={plan?.routes ?? []}
-            selectedOrigin={{ lat: originLat, lng: originLng }}
-            selectedDestination={{ lat: destLat, lng: destLng }}
-            onMapClick={handleMapClick}
-            heightClass="h-[510px]"
-            showRouteLegend
-          />
+          <div aria-busy={loading}>
+            {loading && plan === null && (
+              <p role="status" className="mb-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-900">
+                Menghitung rute berdasarkan titik dan kondisi yang dipilih…
+              </p>
+            )}
+            <GeoChainMap
+              center={{ lat: (originLat + destLat) / 2, lng: (originLng + destLng) / 2 }}
+              zoom={11}
+              hazards={hazards}
+              reports={reports}
+              routes={routesForMap}
+              selectedOrigin={{ lat: originLat, lng: originLng }}
+              selectedDestination={{ lat: destLat, lng: destLng }}
+              onMapClick={handleMapClick}
+              heightClass="h-[510px]"
+              showRouteLegend
+            />
+          </div>
         </div>
       </div>
 
       {/* Hasil Perbandingan Rute */}
-      {loading && !plan && <RouteResultsSkeleton />}
+      {loading && <RouteResultsSkeleton />}
       {plan && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -402,13 +491,22 @@ function GeoRouteContent() {
             </span>
           </div>
 
+          {plan.routes.length === 0 ? (
+            <EmptyState
+              title="Tidak ada rute yang tersedia"
+              description="Layanan routing tidak mengembalikan koridor untuk pasangan titik ini. Periksa titik atau coba lagi."
+            />
+          ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {plan.routes.map((rt) => {
               const theme = getRouteCardTheme(rt.routeStatus);
+              const isSelected = rt.id === selectedRouteId;
               return (
-                <div
+                <article
                   key={rt.id}
-                  className={`rounded-2xl p-5 shadow-xs transition ${theme.cardClass}`}
+                  className={`rounded-2xl p-5 shadow-sm transition ${theme.cardClass} ${
+                    isSelected ? "ring-2 ring-blue-500 ring-offset-2" : ""
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
@@ -426,6 +524,18 @@ function GeoRouteContent() {
                       <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
                         {rt.provider}
                       </span>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedRouteId(rt.id)}
+                        className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${
+                          isSelected
+                            ? "bg-blue-700 text-white"
+                            : "border border-blue-200 bg-white text-blue-800 hover:bg-blue-50"
+                        }`}
+                      >
+                        {isSelected ? "Ditampilkan di peta" : "Tampilkan di peta"}
+                      </button>
                     </div>
                   </div>
 
@@ -462,13 +572,20 @@ function GeoRouteContent() {
                   ) : (
                     <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-100/60 px-3 py-2 text-[11px] font-medium text-emerald-900">
                       <ShieldCheck className="h-4 w-4 shrink-0" />
-                      Bebas dari perpotongan penutupan jalan terverifikasi pada waktu kalkulasi.
+                      Tidak ditemukan perpotongan penutupan terverifikasi saat kalkulasi; kondisi lapangan dapat berubah.
                     </div>
                   )}
-                </div>
+                </article>
               );
             })}
           </div>
+          )}
+
+          {!plan.routes.some((route) => route.isAlternative) && plan.routes.length > 0 && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              Layanan routing tidak menyediakan rute alternatif untuk pasangan titik ini.
+            </p>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-slate-100 p-3.5 text-[11px] text-slate-600">
             <strong>Batasan &amp; Catatan Operasional:</strong>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { VOLCANO_LEVEL_MAP } from "@/constants/attribution";
+import { isScenarioReport } from "@/utils/reportData";
 import type {
   Coordinate,
   NormalizedHazardEvent,
@@ -61,7 +62,10 @@ export default function GeoChainMap({
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const onClickRef = useRef(onMapClick);
   const [legendExpanded, setLegendExpanded] = useState(true);
-  onClickRef.current = onMapClick;
+
+  useEffect(() => {
+    onClickRef.current = onMapClick;
+  }, [onMapClick]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -258,11 +262,23 @@ export default function GeoChainMap({
     for (const rep of reports) {
       if (rep.status === "Rejected" || rep.status === "Expired") continue;
       const isVerified = rep.status === "Verified";
+      const isScenario = isScenarioReport(rep);
       const rColor = isVerified ? "#dc2626" : "#d97706";
 
       const popupHtml = `<div style="min-width:215px">
+        ${
+          isScenario
+            ? '<div style="display:inline-block;margin-bottom:5px;border:1px solid #fcd34d;border-radius:9999px;background:#fffbeb;padding:2px 8px;color:#78350f;font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase">DATA SKENARIO / SIMULASI</div>'
+            : ""
+        }
         <div style="font-size:10px;font-weight:700;color:${rColor};text-transform:uppercase">
-          ${isVerified ? "PENUTUPAN / JALAN RUSAK TERVERIFIKASI" : `LAPORAN JALAN (${escapeHtml(rep.status)})`}
+          ${
+            isScenario
+              ? `STATUS SKENARIO: ${escapeHtml(rep.status)}`
+              : isVerified
+                ? "PENUTUPAN / JALAN RUSAK TERVERIFIKASI"
+                : `LAPORAN JALAN (${escapeHtml(rep.status)})`
+          }
         </div>
         <div style="font-weight:700;font-size:12px;margin-top:2px">${escapeHtml(rep.roadName)}</div>
         <div style="font-size:11px;margin-top:4px;color:#334155">${escapeHtml(rep.description)}</div>

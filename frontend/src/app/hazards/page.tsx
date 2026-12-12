@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
 import { EmptyState, ErrorState } from "@/components/shared/DataState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import { VOLCANO_LEVEL_MAP } from "@/constants/attribution";
 import type { DataAttribution, HazardFeedPayload, NormalizedHazardEvent } from "@/types";
@@ -20,8 +21,6 @@ export default function HazardsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setLoadError(null);
     fetch("/api/magma", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const json = await response.json();
@@ -60,15 +59,16 @@ export default function HazardsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">
-          Hazard Monitor — Data Resmi MAGMA Indonesia
-        </h1>
-        <p className="text-xs text-slate-600">
+      <PageHeader
+        eyebrow="Pemantauan Bencana"
+        title="Hazard Monitor — Data Resmi MAGMA Indonesia"
+        description={
+          <>
           Menampilkan status, tingkat aktivitas, dan rekomendasi resmi PVMBG apa adanya tanpa
           perubahan atau prakiraan ulang.
-        </p>
-      </div>
+          </>
+        }
+      />
 
       <AttributionBanner attribution={attribution} />
 
@@ -112,7 +112,11 @@ export default function HazardsPage() {
         <ErrorState
           title="Data kebencanaan tidak tersedia"
           description={loadError}
-          onRetry={() => setReloadKey((key) => key + 1)}
+          onRetry={() => {
+            setLoading(true);
+            setLoadError(null);
+            setReloadKey((key) => key + 1);
+          }}
         />
       ) : rows.length === 0 ? (
         <EmptyState

@@ -10,8 +10,8 @@ const LEGEND_ITEMS = [
 
 export function MapLegend() {
   return (
-    <section aria-labelledby="map-legend-title" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 id="map-legend-title" className="text-sm font-bold text-slate-950">
+    <section aria-labelledby="map-legend-title" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5">
+      <h2 id="map-legend-title" className="text-sm font-bold text-[#101D35]">
         Legenda peta
       </h2>
       <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
@@ -29,7 +29,7 @@ export function MapLegend() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 border-t border-slate-100 pt-2 text-[11px] leading-4 text-slate-500">
+      <p className="mt-3 border-t border-blue-100/80 pt-2 text-[11px] leading-4 text-slate-500">
         Proksimitas kejadian bukan bukti kerusakan jalan. Status laporan ditampilkan terpisah.
       </p>
     </section>

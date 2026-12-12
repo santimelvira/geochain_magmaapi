@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, HelpCircle, Lock, ShieldCheck, XCircle } from "lucide-react";
 import { ROAD_CATEGORY_LABELS } from "@/constants/attribution";
 import { EmptyState, ErrorState } from "@/components/shared/DataState";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { ScenarioDataBadge } from "@/components/shared/ScenarioDataBadge";
 import { Skeleton, TableSkeleton } from "@/components/shared/Skeletons";
+import { isScenarioReport } from "@/utils/reportData";
 import type { RoadConditionReport, SessionUser, VerificationStatus } from "@/types";
 
 type FilterKey = "all" | "pending" | "verified" | "closed_archive";
@@ -21,16 +24,27 @@ export default function VerificationPage() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
+  const fetchReports = useCallback(async () => {
+    const repRes = await fetch("/api/reports", { cache: "no-store" });
+    const repJson = await repRes.json();
+    if (!repRes.ok || !repJson.success) {
+      throw new Error(repJson.error || "Gagal memuat laporan verifikasi.");
+    }
+    return repJson.data as RoadConditionReport[];
+  }, []);
+
+  const fetchSession = useCallback(async () => {
+    const response = await fetch("/api/auth/login", { cache: "no-store" });
+    const json = await response.json();
+    if (!response.ok) throw new Error(json.error || "Gagal memeriksa sesi petugas.");
+    return (json.data?.user ?? null) as SessionUser | null;
+  }, []);
+
   async function loadReports() {
-    if (reports.length === 0) setReportsLoading(true);
+    setReportsLoading(true);
     setReportsError(null);
     try {
-      const repRes = await fetch("/api/reports", { cache: "no-store" });
-      const repJson = await repRes.json();
-      if (!repRes.ok || !repJson.success) {
-        throw new Error(repJson.error || "Gagal memuat laporan verifikasi.");
-      }
-      setReports(repJson.data);
+      setReports(await fetchReports());
     } catch (error) {
       setReportsError(error instanceof Error ? error.message : "Gagal memuat data verifikasi.");
     } finally {
@@ -42,10 +56,7 @@ export default function VerificationPage() {
     setSessionLoading(true);
     setSessionError(null);
     try {
-      const response = await fetch("/api/auth/login", { cache: "no-store" });
-      const json = await response.json();
-      if (!response.ok) throw new Error(json.error || "Gagal memeriksa sesi petugas.");
-      setUser(json.data?.user ?? null);
+      setUser(await fetchSession());
     } catch (error) {
       setSessionError(error instanceof Error ? error.message : "Gagal memeriksa sesi petugas.");
     } finally {
@@ -53,13 +64,42 @@ export default function VerificationPage() {
     }
   }
 
-  async function loadData() {
-    await Promise.all([loadReports(), loadSession()]);
-  }
-
   useEffect(() => {
-    loadData();
-  }, []);
+    let active = true;
+    void fetchReports()
+      .then((data) => {
+        if (active) {
+          setReports(data);
+          setReportsError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setReportsError(error instanceof Error ? error.message : "Gagal memuat data verifikasi.");
+        }
+      })
+      .finally(() => {
+        if (active) setReportsLoading(false);
+      });
+    void fetchSession()
+      .then((sessionUser) => {
+        if (active) {
+          setUser(sessionUser);
+          setSessionError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSessionError(error instanceof Error ? error.message : "Gagal memeriksa sesi petugas.");
+        }
+      })
+      .finally(() => {
+        if (active) setSessionLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchReports, fetchSession]);
 
   async function handleAction(reportId: string, toStatus: VerificationStatus) {
     setFeedback(null);
@@ -95,16 +135,17 @@ export default function VerificationPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
-          Panel Verifikasi Kondisi Jalan (Pusdalops)
-        </h1>
-        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
+      <PageHeader
+        eyebrow="Verifikasi GeoTrust"
+        title="Panel Verifikasi Kondisi Jalan (Pusdalops)"
+        description={
+          <>
           Tinjau laporan petugas lapangan. Hanya penutupan berstatus <strong>Verified</strong> yang
           akan ditandai sebagai jalur rusak terkonfirmasi dan dialihkan otomatis pada{" "}
           <strong>GeoRoute</strong>.
-        </p>
-      </div>
+          </>
+        }
+      />
 
       {sessionLoading ? (
         <div role="status" aria-label="Memeriksa akses verifikator" aria-busy="true" className="rounded-xl border border-slate-200 bg-white px-4 py-3">
@@ -115,7 +156,11 @@ export default function VerificationPage() {
         <ErrorState
           title="Status sesi tidak dapat diperiksa"
           description={sessionError}
-          onRetry={() => void loadSession()}
+          onRetry={() => {
+            setSessionLoading(true);
+            setSessionError(null);
+            void loadSession();
+          }}
         />
       ) : canVerify ? (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
@@ -207,16 +252,18 @@ export default function VerificationPage() {
           <ErrorState
             title="Laporan verifikasi tidak dapat dimuat"
             description={reportsError}
-            onRetry={() => void loadReports()}
+            onRetry={() => {
+              setReportsLoading(true);
+              setReportsError(null);
+              void loadReports();
+            }}
           />
         )}
         {reportsLoading ? (
           <TableSkeleton rows={4} />
         ) : filteredReports.length === 0 ? (
           reportsError ? null : (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-              Tidak ada laporan pada kategori ini.
-            </div>
+            <EmptyState title="Tidak ada laporan pada kategori ini." />
           )
         ) : (
           filteredReports.map((rep) => (
@@ -226,7 +273,10 @@ export default function VerificationPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">{rep.roadName}</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-slate-900">{rep.roadName}</h2>
+                    {isScenarioReport(rep) && <ScenarioDataBadge />}
+                  </div>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {ROAD_CATEGORY_LABELS[rep.category] ?? rep.category} · Radius ~
                     {rep.affectedRadiusM} m · Pelapor: {rep.reportedBy.name} (
