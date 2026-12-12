@@ -62,8 +62,8 @@ export const KRB_VOLCANO_ZONES = [
 ] as const;
 
 /**
- * Area uji utama difokuskan pada Jawa Timur (Kawasan Gunung Semeru, Lumajang)
- * diikuti 4 area studi multi-bahaya lainnya di Indonesia.
+ * 6 Area Studi Multi-Bahaya di Indonesia (default: Flores Timur NTT,
+ * dilengkapi Semeru Jawa Timur, Merapi DIY/Jateng, Bandung Raya, Marapi & Padang Sumbar).
  */
 export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
   {

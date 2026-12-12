@@ -325,19 +325,29 @@ function mapOsmCategory(tags: Record<string, string> = {}): FacilityCategory {
 }
 
 /**
- * Menghapus duplikasi fasilitas OSM (mis. node & way dengan nama mirip dalam jarak <= 150 m).
+ * Menghapus duplikasi fasilitas OSM (node & way dengan nama sama <= 400 m atau kategori sama <= 120 m),
+ * dengan mempertahankan entri yang memiliki nama/alamat lebih lengkap.
  */
 export function deduplicateFacilities(list: PublicFacility[]): PublicFacility[] {
   const deduped: PublicFacility[] = [];
   for (const item of list) {
     const normName = item.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    const isDup = deduped.some((existing) => {
+    const dupIndex = deduped.findIndex((existing) => {
       const existingName = existing.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
       const sameName = existingName === normName;
       const distKm = haversineDistanceKm(existing.coordinate, item.coordinate);
       return (sameName && distKm <= 0.4) || (existing.category === item.category && distKm <= 0.12);
     });
-    if (!isDup) deduped.push(item);
+    if (dupIndex === -1) {
+      deduped.push(item);
+    } else {
+      const existing = deduped[dupIndex];
+      const itemScore = item.name.length + (item.address ? 10 : 0);
+      const existingScore = existing.name.length + (existing.address ? 10 : 0);
+      if (itemScore > existingScore) {
+        deduped[dupIndex] = item;
+      }
+    }
   }
   return deduped;
 }
@@ -357,42 +367,62 @@ export async function getStudyAreaFacilities(studyAreaId: string): Promise<OsmFa
   const overpassQuery = `
 [out:json][timeout:12];
 (
-  node["amenity"~"hospital|clinic|fire_station|shelter|community_centre"](${south},${west},${north},${east});
-  way["amenity"~"hospital|clinic|fire_station"](${south},${west},${north},${east});
+  node["amenity"~"hospital|clinic|fire_station|police|shelter|community_centre"](${south},${west},${north},${east});
+  way["amenity"~"hospital|clinic|fire_station|police"](${south},${west},${north},${east});
   node["emergency"~"ambulance_station|disaster_response|mountain_rescue"](${south},${west},${north},${east});
   way["emergency"~"ambulance_station|disaster_response"](${south},${west},${north},${east});
 );
 out center 80;
 `.trim();
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
-    const res = await fetch(env.overpassApiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "GEOCHAIN-MAGMA-Hackathon/0.2 (Emergency Decision Support)",
-      },
-      body: `data=${encodeURIComponent(overpassQuery)}`,
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    clearTimeout(timer);
+  const overpassEndpoints = Array.from(
+    new Set([env.overpassApiUrl, "https://overpass.kumi.systems/api/interpreter"])
+  );
 
-    if (!res.ok) {
-      throw new Error(`Overpass HTTP ${res.status}`);
+  interface OverpassResponse {
+    elements?: Array<{
+      id: number;
+      lat?: number;
+      lon?: number;
+      center?: { lat: number; lon: number };
+      tags?: Record<string, string>;
+    }>;
+  }
+
+  try {
+    let json: OverpassResponse | null = null;
+    let lastError: Error | null = null;
+
+    for (const endpoint of overpassEndpoints) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9_000);
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "GEOCHAIN-MAGMA-Hackathon/0.2 (Emergency Decision Support)",
+          },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        clearTimeout(timer);
+        if (!res.ok) {
+          lastError = new Error(`Overpass HTTP ${res.status} (${endpoint})`);
+          continue;
+        }
+        json = (await res.json()) as OverpassResponse;
+        break;
+      } catch (fetchErr) {
+        clearTimeout(timer);
+        lastError = fetchErr instanceof Error ? fetchErr : new Error("Overpass fetch error");
+      }
     }
 
-    const json = (await res.json()) as {
-      elements?: Array<{
-        id: number;
-        lat?: number;
-        lon?: number;
-        center?: { lat: number; lon: number };
-        tags?: Record<string, string>;
-      }>;
-    };
+    if (!json) {
+      throw lastError ?? new Error("Semua endpoint Overpass gagal merespons");
+    }
 
     const rawParsed: PublicFacility[] = (json.elements ?? [])
       .map((el) => {
