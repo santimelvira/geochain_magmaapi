@@ -27,7 +27,6 @@ const CATEGORY_LABELS: Record<FacilityCategory, string> = {
   hospital: "Rumah Sakit",
   clinic: "Puskesmas / Klinik",
   fire_station: "Pos Pemadam",
-  sar_post: "Pos SAR / BPBD",
   shelter: "Posko / Shelter",
   school: "Sekolah",
   police: "Pos Kepolisian",
@@ -81,9 +80,9 @@ export default function InfrastructurePage() {
   return (
     <div className="space-y-3">
       <PageHeader
-        eyebrow="OpenStreetMap · Validasi Sumber Fasilitas"
+        eyebrow="OpenStreetMap · Proksimitas Bahaya"
         title="Infrastruktur & Fasilitas Layanan Darurat"
-        description="RS, puskesmas, pemadam, Pos SAR/BPBD, dan shelter terdeduplikasi dengan label sumber data yang transparan."
+        description="Daftar RS, puskesmas, pemadam, dan shelter OpenStreetMap siap dipilih sebagai tujuan di GeoRoute."
         action={
           <select
             aria-label="Pilih area studi"
@@ -102,30 +101,6 @@ export default function InfrastructurePage() {
 
       <AttributionBanner attribution={attribution} compact />
 
-      {osm && (
-        <div
-          role="status"
-          className={`rounded-lg border px-3.5 py-2 text-xs font-medium ${
-            osm.isFallback
-              ? "border-amber-300 bg-amber-50 text-amber-950"
-              : "border-blue-200 bg-[#EEF4FC] text-[#101D35]"
-          }`}
-        >
-          {osm.isFallback ? (
-            <span>
-              <strong>PERINGATAN SUMBER FALLBACK:</strong> Layanan Overpass OpenStreetMap sedang
-              tidak merespons. Data di bawah adalah <strong>data sampel fallback area studi</strong>{" "}
-              (belum diverifikasi lapangan), bukan feed OSM langsung.
-            </span>
-          ) : (
-            <span>
-              <strong>Sumber Aktif:</strong> {osm.source} ({osm.facilities.length} fasilitas unik
-              setelah deduplikasi). Koordinat mengikuti data komunitas OpenStreetMap.
-            </span>
-          )}
-        </div>
-      )}
-
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <GeoChainMap
           center={preset.center}
@@ -143,7 +118,6 @@ export default function InfrastructurePage() {
             ["hospital", "Rumah Sakit"],
             ["clinic", "Puskesmas / Klinik"],
             ["fire_station", "Pemadam"],
-            ["sar_post", "Pos SAR / BPBD"],
             ["shelter", "Posko / Shelter"],
           ].map(([key, label]) => (
             <button
@@ -184,68 +158,52 @@ export default function InfrastructurePage() {
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((fac) => {
-            const isFallback =
-              fac.dataOrigin === "local_fallback" || fac.source !== "OpenStreetMap (Overpass)";
-            return (
-              <div
-                key={fac.id}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-xs font-bold text-[#101D35]">{fac.name}</h2>
-                    <span
-                      className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                        fac.exposureLevel === "high_proximity"
-                          ? "bg-red-100 text-red-800"
-                          : fac.exposureLevel === "watch"
-                            ? "bg-amber-100 text-amber-900"
-                            : "bg-[#EEF4FC] text-[#173B75]"
-                      }`}
-                    >
-                      {fac.exposureLevel === "high_proximity"
-                        ? "Proksimitas Dekat"
+          {filtered.map((fac) => (
+            <div
+              key={fac.id}
+              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-xs font-bold text-[#101D35]">{fac.name}</h2>
+                  <span
+                    className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      fac.exposureLevel === "high_proximity"
+                        ? "bg-red-100 text-red-800"
                         : fac.exposureLevel === "watch"
-                          ? "Waspada"
-                          : "Aman"}
-                    </span>
-                  </div>
-
-                  <p className="mt-1 text-[11px] text-slate-600">
-                    {CATEGORY_LABELS[fac.category] ?? fac.category}
-                    {fac.nearestHazardKm !== null && fac.nearestHazardKm !== undefined
-                      ? ` · ~${fac.nearestHazardKm} km dari ${fac.nearestHazardTitle ?? "bahaya"}`
-                      : ""}
-                  </p>
-
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                        isFallback
                           ? "bg-amber-100 text-amber-900"
-                          : "bg-emerald-50 text-emerald-800"
-                      }`}
-                    >
-                      {isFallback ? "Fallback Sampel" : "OSM Live"}
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-400">
-                      {fac.coordinate.lat}, {fac.coordinate.lng}
-                    </span>
-                  </div>
+                          : "bg-[#EEF4FC] text-[#173B75]"
+                    }`}
+                  >
+                    {fac.exposureLevel === "high_proximity"
+                      ? "Proksimitas Dekat"
+                      : fac.exposureLevel === "watch"
+                        ? "Waspada"
+                        : "Aman"}
+                  </span>
                 </div>
 
-                <div className="mt-3 border-t border-slate-100 pt-2">
-                  <Link
-                    href={`/georoute?preset=${encodeURIComponent(studyAreaId)}&destLat=${fac.coordinate.lat}&destLng=${fac.coordinate.lng}`}
-                    className="inline-flex h-8 w-full items-center justify-center rounded-md bg-[#101D35] text-[11px] font-semibold text-white hover:bg-[#1C3258]"
-                  >
-                    Jadikan Tujuan di GeoRoute
-                  </Link>
-                </div>
+                <p className="mt-1 text-[11px] text-slate-600">
+                  {CATEGORY_LABELS[fac.category] ?? fac.category}
+                  {fac.nearestHazardKm !== null && fac.nearestHazardKm !== undefined
+                    ? ` · ~${fac.nearestHazardKm} km dari ${fac.nearestHazardTitle ?? "bahaya"}`
+                    : ""}
+                </p>
+                <p className="mt-1 font-mono text-[10px] text-slate-400">
+                  {fac.coordinate.lat}, {fac.coordinate.lng} · {fac.source}
+                </p>
               </div>
-            );
-          })}
+
+              <div className="mt-3 border-t border-slate-100 pt-2">
+                <Link
+                  href={`/georoute?preset=${encodeURIComponent(studyAreaId)}&destLat=${fac.coordinate.lat}&destLng=${fac.coordinate.lng}`}
+                  className="inline-flex h-8 w-full items-center justify-center rounded-md bg-[#101D35] text-[11px] font-semibold text-white hover:bg-[#1C3258]"
+                >
+                  Jadikan Tujuan di GeoRoute
+                </Link>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

@@ -7,7 +7,7 @@ import { MapLegend } from "@/components/map/MapLegend";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/DataState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { MapSkeleton, Skeleton } from "@/components/shared/Skeletons";
-import { KRB_VOLCANO_ZONES, STUDY_AREA_PRESETS } from "@/constants/attribution";
+import { STUDY_AREA_PRESETS } from "@/constants/attribution";
 import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
 import type {
   Coordinate,
@@ -43,7 +43,6 @@ const FACILITY_OPTIONS: { value: FacilityCategory | "all"; label: string }[] = [
   { value: "hospital", label: "Rumah sakit" },
   { value: "clinic", label: "Puskesmas / klinik" },
   { value: "fire_station", label: "Pos pemadam" },
-  { value: "sar_post", label: "Pos SAR / BPBD" },
   { value: "shelter", label: "Shelter" },
   { value: "school", label: "Sekolah" },
   { value: "police", label: "Kepolisian" },
@@ -423,36 +422,6 @@ export default function MapPage() {
                 )}
               </div>
             )}
-          </section>
-
-          <section className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[#101D35]">
-              Penjelasan Zona KRB &amp; Radius
-            </h2>
-            <p className="mt-1.5 text-[11px] leading-4 text-slate-600">
-              Zona KRB resmi PVMBG berbeda dari lingkaran radius pembatasan aktivitas maupun sebaran
-              abu vulkanik.
-            </p>
-            <div className="mt-2 space-y-1.5">
-              {KRB_VOLCANO_ZONES.map((z) => (
-                <div key={z.zone} className="rounded border border-slate-200 bg-[#F8FAFD] p-2 text-[11px]">
-                  <div className="flex items-center gap-1.5 font-bold text-[#101D35]">
-                    <span
-                      className="inline-block h-2 w-2 rounded-full"
-                      style={{ backgroundColor: z.color }}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {z.zone}: {z.level}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] leading-4 text-slate-600">{z.hazards}</p>
-                  <p className="mt-0.5 text-[10px] leading-4 font-medium text-[#173B75]">
-                    Akses jalan: {z.roadImpact}
-                  </p>
-                </div>
-              ))}
-            </div>
           </section>
 
           <MapLegend />

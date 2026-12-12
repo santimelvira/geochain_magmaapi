@@ -6,7 +6,6 @@ export type FacilityCategory =
   | "school"
   | "shelter"
   | "fire_station"
-  | "sar_post"
   | "police"
   | "logistics_hub";
 

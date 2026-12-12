@@ -53,7 +53,7 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
     {
       id: "fb-semeru-5",
       name: "Posko BPBD & SAR Kabupaten Lumajang",
-      category: "sar_post",
+      category: "fire_station",
       coordinate: { lat: -8.1355, lng: 113.2189 },
       address: "Jl. Veteran No. 76, Lumajang, Jawa Timur",
       source: "Data Sampel Area Studi",
@@ -237,7 +237,7 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
     {
       id: "fb-padang-4",
       name: "Pos Pemadam & SAR Lubuk Kilangan",
-      category: "sar_post",
+      category: "fire_station",
       coordinate: { lat: -0.9531, lng: 100.4398 },
       address: "Lubuk Kilangan, Padang",
       source: "Data Sampel Area Studi",
@@ -257,7 +257,7 @@ function mapOsmCategory(tags: Record<string, string> = {}): FacilityCategory {
     lowerName.includes("pos sar") ||
     lowerName.includes("bpbd")
   ) {
-    return "sar_post";
+    return "fire_station";
   }
   if (tags.amenity === "hospital") return "hospital";
   if (tags.amenity === "clinic" || tags.healthcare) return "clinic";
