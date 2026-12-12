@@ -1,11 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Building2,
   Crosshair,
+  Navigation,
   ShieldAlert,
 } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
@@ -66,6 +68,26 @@ const REPORT_CATEGORY_OPTIONS: { value: RoadReportCategory | "all"; label: strin
   { value: "structural_crack", label: "Retakan / amblesan" },
 ];
 
+const PROVINCE_ALIASES: Record<string, RegExp> = {
+  "Nusa Tenggara Timur": /nusa tenggara timur|\bntt\b|flores|lembata|larantuka|ende|maumere|ruteng|labuanbajo|kupang|alor/i,
+  "DI Yogyakarta & Jawa Tengah": /yogyakarta|\bdiy\b|sleman|merapi|jawa tengah|\bjateng\b|magelang|klaten|slamet|dieng|sindoro|sumbing|merbabu/i,
+  "Jawa Timur": /jawa timur|\bjatim\b|lumajang|malang|semeru|bromo|ijen|kelud|raung|banyuwangi|pacitan/i,
+  "Jawa Barat": /jawa barat|\bjabar\b|bandung|garut|tasikmalaya|cianjur|sukabumi|ciremai|papandayan|guntur|salak|gede|tangkuban/i,
+  "Sumatera Barat": /sumatera barat|\bsumbar\b|padang|agam|bukittinggi|marapi|kerinci|talang|tandikat/i,
+  "Nusa Tenggara Barat": /nusa tenggara barat|\bntb\b|lombok|sumbawa|bima|rinjani/i,
+  "Sumatera Utara": /sumatera utara|\bsumut\b|sinabung|karo|sibayak|toba|nias/i,
+  "Sulawesi Utara": /sulawesi utara|\bsulut\b|manado|lokon|soputan|karangetang|ruang|awu|mahawu/i,
+  "Maluku Utara": /maluku utara|\bmalut\b|halmahera|gamalama|dukono|ibu|gamkonora|ternate/i,
+};
+
+function matchesProvince(region: string, title: string, province: string): boolean {
+  if (province === "all") return true;
+  const text = `${region} ${title}`;
+  const alias = PROVINCE_ALIASES[province];
+  if (alias) return alias.test(text);
+  return text.toLowerCase().includes(province.toLowerCase());
+}
+
 const REPORT_STATUS_OPTIONS: { value: VerificationStatus | "all"; label: string }[] = [
   { value: "all", label: "Semua status laporan" },
   { value: "Pending", label: "Pending" },
@@ -93,6 +115,7 @@ export default function MapPage() {
   const [showHazards, setShowHazards] = useState(true);
   const [showFacilities, setShowFacilities] = useState(true);
   const [showReports, setShowReports] = useState(true);
+  const [provinceFilter, setProvinceFilter] = useState<string>(STUDY_AREA_PRESETS[0].province);
   const [hazardFilter, setHazardFilter] = useState<HazardCategory | "all">("all");
   const [facilityFilter, setFacilityFilter] = useState<FacilityCategory | "all">("all");
   const [reportCategoryFilter, setReportCategoryFilter] = useState<RoadReportCategory | "all">("all");
@@ -105,6 +128,14 @@ export default function MapPage() {
 
   const activePreset =
     STUDY_AREA_PRESETS.find((preset) => preset.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
+
+  function handleStudyAreaChange(nextId: string) {
+    setStudyAreaId(nextId);
+    const nextPreset = STUDY_AREA_PRESETS.find((preset) => preset.id === nextId);
+    if (nextPreset) {
+      setProvinceFilter(nextPreset.province);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -207,12 +238,24 @@ export default function MapPage() {
         : [],
     [feed]
   );
+  const provinceOptions = useMemo(() => {
+    const base = Object.keys(PROVINCE_ALIASES);
+    return [
+      { value: "all", label: "Semua provinsi (Indonesia)" },
+      ...base.map((prov) => ({ value: prov, label: prov })),
+    ];
+  }, []);
+
   const visibleHazards = useMemo(
     () =>
       showHazards
-        ? allHazards.filter((hazard) => hazardFilter === "all" || hazard.category === hazardFilter)
+        ? allHazards.filter(
+            (hazard) =>
+              (hazardFilter === "all" || hazard.category === hazardFilter) &&
+              matchesProvince(hazard.region, hazard.title, provinceFilter)
+          )
         : [],
-    [allHazards, hazardFilter, showHazards]
+    [allHazards, hazardFilter, provinceFilter, showHazards]
   );
   const visibleFacilities = useMemo(
     () =>
@@ -235,6 +278,36 @@ export default function MapPage() {
     [reportCategoryFilter, reportStatusFilter, reports, showReports]
   );
 
+  const filterEvaluation = useMemo(() => {
+    const elevatedVolcanoes = visibleHazards.filter(
+      (h) => (h.category === "volcano" && (h.officialLevel ?? 0) >= 2) || h.category === "eruption"
+    ).length;
+    const quakesAndLandslides = visibleHazards.filter(
+      (h) => h.category === "earthquake" || h.category === "tsunami" || h.category === "ground_movement"
+    ).length;
+
+    const highProximity = visibleFacilities.filter((f) => f.exposureLevel === "high_proximity").length;
+    const watchProximity = visibleFacilities.filter((f) => f.exposureLevel === "watch").length;
+    const clearProximity = visibleFacilities.filter(
+      (f) => f.exposureLevel === "clear" || f.exposureLevel === "unknown"
+    ).length;
+
+    const verifiedReports = visibleReports.filter((r) => r.status === "Verified").length;
+    const pendingReports = visibleReports.filter(
+      (r) => r.status === "Pending" || r.status === "Needs Confirmation"
+    ).length;
+
+    return {
+      elevatedVolcanoes,
+      quakesAndLandslides,
+      highProximity,
+      watchProximity,
+      clearProximity,
+      verifiedReports,
+      pendingReports,
+    };
+  }, [visibleFacilities, visibleHazards, visibleReports]);
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -246,7 +319,7 @@ export default function MapPage() {
             Area studi
             <select
               value={studyAreaId}
-              onChange={(event) => setStudyAreaId(event.target.value)}
+              onChange={(event) => handleStudyAreaChange(event.target.value)}
               className="min-h-10 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
               {STUDY_AREA_PRESETS.map((preset) => (
@@ -306,6 +379,63 @@ export default function MapPage() {
             Basemap © OpenStreetMap contributors. Marker kejadian dan paparan tidak menunjukkan
             kerusakan jalan secara otomatis.
           </p>
+
+          <section
+            aria-label="Ringkasan evaluasi data terfilter"
+            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-950">
+                Hasil Evaluasi Data Terfilter
+              </h2>
+              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                {provinceFilter === "all" ? "Semua Provinsi" : provinceFilter} · {activePreset.name}
+              </span>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                <p className="font-semibold text-slate-700">Kejadian Geologi (MAGMA)</p>
+                <p className="mt-1 text-lg font-extrabold text-slate-950 tabular-nums">
+                  {visibleHazards.length}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600">
+                  Gunung api Level &ge; II / letusan: <strong>{filterEvaluation.elevatedVolcanoes}</strong> ·
+                  Gempa/longsor: <strong>{filterEvaluation.quakesAndLandslides}</strong>
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                <p className="font-semibold text-slate-700">Proksimitas Fasilitas (OSM)</p>
+                <p className="mt-1 text-lg font-extrabold text-slate-950 tabular-nums">
+                  {visibleFacilities.length}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600">
+                  <span className="font-semibold text-red-700">
+                    Tinggi: {filterEvaluation.highProximity}
+                  </span>{" "}
+                  ·{" "}
+                  <span className="font-semibold text-amber-700">
+                    Pantau: {filterEvaluation.watchProximity}
+                  </span>{" "}
+                  · Di luar ambang: <strong>{filterEvaluation.clearProximity}</strong>
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                <p className="font-semibold text-slate-700">Laporan Jalan (GeoTrust)</p>
+                <p className="mt-1 text-lg font-extrabold text-slate-950 tabular-nums">
+                  {visibleReports.length}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-600">
+                  <span className="font-semibold text-red-700">
+                    Verified: {filterEvaluation.verifiedReports}
+                  </span>{" "}
+                  ·{" "}
+                  <span className="font-semibold text-amber-700">
+                    Perlu cek: {filterEvaluation.pendingReports}
+                  </span>
+                </p>
+              </div>
+            </div>
+          </section>
         </div>
 
         <aside className="space-y-4">
@@ -317,7 +447,7 @@ export default function MapPage() {
             <div className="mt-3 space-y-2.5">
               <LayerToggle
                 label="Kejadian geologi"
-                count={feed ? allHazards.length : undefined}
+                count={feed ? visibleHazards.length : undefined}
                 loading={coreLoading}
                 checked={showHazards}
                 onChange={setShowHazards}
@@ -364,6 +494,13 @@ export default function MapPage() {
             <SectionHeader title="Filter data" description="Filter hanya memengaruhi marker yang ditampilkan." />
             <div className="mt-3 space-y-3">
               <FilterSelect
+                id="filter-province"
+                label="Filter provinsi"
+                value={provinceFilter}
+                onChange={setProvinceFilter}
+                options={provinceOptions}
+              />
+              <FilterSelect
                 id="filter-hazards"
                 label="Jenis bencana"
                 value={hazardFilter}
@@ -402,10 +539,23 @@ export default function MapPage() {
               description="Pilih titik di peta untuk meminta konteks KRB resmi."
             />
             {!clickedCoord ? (
-              <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-600">
-                <Crosshair aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-                Klik lokasi pada peta untuk memeriksa informasi geografis yang disediakan MAGMA.
-              </p>
+              <div className="mt-3 space-y-2.5 text-xs leading-5 text-slate-600">
+                <p className="flex items-start gap-2">
+                  <Crosshair aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+                  Klik lokasi pada peta untuk memeriksa informasi KRB I/II/III resmi yang disediakan MAGMA.
+                </p>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-[11px] leading-4 text-slate-600">
+                  <p className="font-semibold text-slate-800">Perbedaan Zona KRB PVMBG:</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    <li><strong>KRB III:</strong> Kawasan paling dekat kawah (awan panas, aliran lava, gas beracun).</li>
+                    <li><strong>KRB II:</strong> Berpotensi terlanda awan panas, aliran lava, &amp; lontaran batu.</li>
+                    <li><strong>KRB I:</strong> Berpotensi terlanda lahar &amp; hujan abu lebat.</li>
+                  </ul>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Zona KRB berbeda dengan lingkaran radius larangan aktivitas dan peta sebaran abu.
+                  </p>
+                </div>
+              </div>
             ) : (
               <div className="mt-3 space-y-3">
                 <p className="rounded-md bg-slate-50 px-2.5 py-2 font-mono text-[11px] text-slate-700">
@@ -458,6 +608,13 @@ export default function MapPage() {
                       <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       Informasi bahaya geografis bukan bukti kondisi kerusakan jalan.
                     </p>
+                    <Link
+                      href={`/georoute?preset=${encodeURIComponent(studyAreaId)}&destLat=${clickedCoord.lat}&destLng=${clickedCoord.lng}`}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-600"
+                    >
+                      <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
+                      Rencanakan Rute ke Titik Ini (GeoRoute)
+                    </Link>
                   </div>
                 )}
               </div>

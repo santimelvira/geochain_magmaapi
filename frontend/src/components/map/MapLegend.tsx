@@ -1,9 +1,15 @@
 const LEGEND_ITEMS = [
-  { label: "Gunung api", color: "bg-emerald-600", detail: "Warna mengikuti tingkat aktivitas resmi" },
+  { label: "Gunung api", color: "bg-emerald-600", detail: "Warna mengikuti tingkat aktivitas resmi PVMBG" },
+  {
+    label: "Lingkaran radius putus-putus",
+    color: "bg-amber-500",
+    symbol: "○",
+    detail: "Radius rekomendasi larangan aktivitas PVMBG (bukan lingkaran magma/abu)",
+  },
   { label: "Letusan", color: "bg-red-600" },
   { label: "Gempa bumi", color: "bg-violet-600" },
-  { label: "Gerakan tanah", color: "bg-amber-700" },
-  { label: "Fasilitas publik", color: "bg-sky-600", detail: "Warna marker menunjukkan proksimitas" },
+  { label: "Gerakan tanah / longsor", color: "bg-amber-700", detail: "Lingkaran cokelat = zona kewaspadaan lereng" },
+  { label: "Fasilitas publik (OSM)", color: "bg-sky-600", detail: "Warna marker menunjukkan tingkat proksimitas" },
   { label: "Laporan terverifikasi", color: "bg-red-700", symbol: "×" },
   { label: "Laporan belum terverifikasi", color: "bg-amber-600", symbol: "!" },
 ] as const;

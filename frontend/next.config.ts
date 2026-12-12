@@ -17,6 +17,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    proxyTimeout: 60_000,
+  },
   async rewrites() {
     return [
       {

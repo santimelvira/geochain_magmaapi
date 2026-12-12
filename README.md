@@ -19,6 +19,7 @@ Dokumentasi proyek dipisahkan berdasarkan topik:
 - [Pembagian tanggung jawab tim dan linimasa tiga hari](docs/tim-dan-linimasa.md)
 - [Status implementasi proyek](docs/status-proyek.md)
 - [Laporan audit keamanan dependensi & lisensi open-source](docs/laporan-keamanan-dan-lisensi.md)
+- [Laporan audit teknis, validasi 8 poin revisi & persetujuan tim](docs/laporan-audit-dan-persetujuan-tim.md)
 
 ## Cara Menjalankan Proyek (Quick Start)
 

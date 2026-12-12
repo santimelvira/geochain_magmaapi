@@ -11,6 +11,11 @@ import {
 } from "../src/lib/geo/spatial";
 import { createRoadReportSchema, indonesiaCoordinateSchema } from "../src/lib/validation/schemas";
 import {
+  analyzeElevationSamples,
+  buildTerrainSlopeWarning,
+} from "../src/services/elevationService";
+import { deduplicateFacilities } from "../src/services/osmService";
+import {
   createRoadReport,
   updateRoadReportVerification,
 } from "../src/services/reportStore";
@@ -178,4 +183,56 @@ test("updateRoadReportVerification rejects activating an Expired report", () => 
     }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("analyzeElevationSamples detects steep terrain and generates automatic warning", () => {
+  // ~1 km horizontal with 120 m vertical climb (~12% slope >= 8%)
+  const coords: [number, number][] = [
+    [122.70787, -8.52631],
+    [122.71687, -8.52631],
+  ];
+  const profile = analyzeElevationSamples(coords, [200, 320]);
+  assert.ok(profile);
+  assert.equal(profile.minElevationM, 200);
+  assert.equal(profile.maxElevationM, 320);
+  assert.equal(profile.steepSegmentCount, 1);
+  assert.ok(profile.maxSlopePercent >= 10);
+
+  const warning = buildTerrainSlopeWarning(profile);
+  assert.ok(warning);
+  assert.equal(warning.sourceType, "terrain_slope");
+  assert.equal(warning.severity, "warning");
+});
+
+test("deduplicateFacilities merges nearby duplicate OSM node and way keeping fuller name", () => {
+  const result = deduplicateFacilities([
+    {
+      id: "osm-node-1",
+      name: "RSUD Larantuka",
+      category: "hospital",
+      coordinate: { lat: -8.31573, lng: 123.01521 },
+      source: "OpenStreetMap (Overpass)",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-way-2",
+      name: "Rumah Sakit Umum Daerah dr. Hendrikus Fernandez Larantuka",
+      category: "hospital",
+      coordinate: { lat: -8.31571, lng: 123.01511 },
+      source: "OpenStreetMap (Overpass)",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-3",
+      name: "Puskesmas Boru",
+      category: "clinic",
+      coordinate: { lat: -8.52631, lng: 122.70787 },
+      source: "OpenStreetMap (Overpass)",
+      exposureLevel: "unknown",
+    },
+  ]);
+
+  assert.equal(result.length, 2);
+  assert.equal(result[0].name, "Rumah Sakit Umum Daerah dr. Hendrikus Fernandez Larantuka");
+  assert.equal(result[1].name, "Puskesmas Boru");
 });

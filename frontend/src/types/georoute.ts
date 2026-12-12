@@ -16,8 +16,19 @@ export interface RouteRequestInput {
   avoidVerifiedClosures: boolean;
 }
 
+export type RouteImpactLevel = "low" | "moderate" | "high";
+
+export interface RouteElevationProfile {
+  minElevationM: number;
+  maxElevationM: number;
+  maxSlopePercent: number;
+  steepSegmentCount: number;
+  sampledPoints: number;
+  source: string;
+}
+
 export interface RouteHazardWarning {
-  sourceType: "magma_proximity" | "verified_closure" | "unverified_report";
+  sourceType: "magma_proximity" | "verified_closure" | "unverified_report" | "terrain_slope";
   refId: string;
   title: string;
   distanceKm: number;
@@ -37,6 +48,8 @@ export interface RouteCandidate {
   geometry: [number, number][];
   avoidedClosureIds: string[];
   warnings: RouteHazardWarning[];
+  impactLevel?: RouteImpactLevel;
+  elevationProfile?: RouteElevationProfile | null;
   /** Penjelasan transparan; tidak pernah mengklaim "100% aman" */
   advisorySummary: string;
 }

@@ -39,6 +39,24 @@ export const VOLCANO_LEVEL_MAP: Record<
 
 export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
   {
+    id: "lewotobi-florestimur-ntt",
+    name: "Kawasan Lewotobi – Larantuka (Flores Timur, NTT)",
+    province: "Nusa Tenggara Timur",
+    description:
+      "Koridor evakuasi dan distribusi bantuan sekitar Gunung Lewotobi Laki-laki (Wulanggitang/Boru) menuju RSUD dr. Hendrikus Fernandez Larantuka dan fasilitas publik OpenStreetMap NTT.",
+    center: { lat: -8.46, lng: 122.84 },
+    zoom: 11,
+    bbox: { south: -8.75, west: 122.15, north: -8.20, east: 123.05 },
+    defaultOrigin: {
+      name: "Puskesmas Boru / Posko Wulanggitang (Lereng G. Lewotobi)",
+      coordinate: { lat: -8.52631, lng: 122.70787 },
+    },
+    defaultDestination: {
+      name: "RSUD dr. Hendrikus Fernandez Larantuka",
+      coordinate: { lat: -8.31571, lng: 123.01511 },
+    },
+  },
+  {
     id: "merapi-diy-jateng",
     name: "Kawasan Merapi (Sleman – Magelang – Klaten)",
     province: "DI Yogyakarta & Jawa Tengah",

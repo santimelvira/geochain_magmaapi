@@ -18,6 +18,7 @@ interface GeoChainMapProps {
   facilities?: PublicFacility[];
   reports?: RoadConditionReport[];
   routes?: RouteCandidate[];
+  selectedRouteId?: string | null;
   selectedOrigin?: Coordinate | null;
   selectedDestination?: Coordinate | null;
   onMapClick?: (coord: Coordinate) => void;
@@ -32,6 +33,18 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function approxDistanceKm(a: Coordinate, b: Coordinate): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLng * sinDLng;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 function makeBadgeIcon(label: string, bgHex: string, borderHex = "#ffffff") {
@@ -50,6 +63,7 @@ export default function GeoChainMap({
   facilities = [],
   reports = [],
   routes = [],
+  selectedRouteId = null,
   selectedOrigin,
   selectedDestination,
   onMapClick,
@@ -132,6 +146,54 @@ export default function GeoChainMap({
         radius = 8;
       }
 
+      const nearbyQuakes =
+        h.category === "volcano" || h.category === "eruption"
+          ? hazards.filter(
+              (other) =>
+                (other.category === "earthquake" || other.category === "tsunami") &&
+                approxDistanceKm(h.coordinate, other.coordinate) <= 150
+            )
+          : [];
+      const nearbyLandslides =
+        h.category === "volcano" || h.category === "eruption"
+          ? hazards.filter(
+              (other) =>
+                other.category === "ground_movement" &&
+                approxDistanceKm(h.coordinate, other.coordinate) <= 150
+            )
+          : [];
+
+      const latestQuakeSnippet =
+        nearbyQuakes.length > 0 && nearbyQuakes[0].metadata.magnitude
+          ? ` (terbaru M ${nearbyQuakes[0].metadata.magnitude})`
+          : "";
+      const elevSnippet =
+        h.metadata.elevationM !== null && h.metadata.elevationM !== undefined
+          ? `<br/>Elevasi puncak: <strong>${h.metadata.elevationM} mdpl</strong>`
+          : "";
+      const updatedSnippet = h.publishedAt
+        ? `<div style="margin-top:4px;font-size:10px;color:#64748b">Pembaruan: ${escapeHtml(
+            new Date(h.publishedAt).toLocaleString("id-ID", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })
+          )}</div>`
+        : "";
+
+      const nearbyContextHtml =
+        h.category === "volcano" || h.category === "eruption"
+          ? `<div style="margin-top:6px;padding:5px 7px;border-radius:6px;background:#f8fafc;border:1px solid #e2e8f0;font-size:10.5px;color:#334155">
+              <strong>Aktivitas Geologi Sekitar (&le;150 km):</strong><br/>
+              Gempa bumi tercatat: <strong>${nearbyQuakes.length}</strong>${escapeHtml(latestQuakeSnippet)}<br/>
+              Gerakan tanah / deformasi: <strong>${nearbyLandslides.length}</strong>${elevSnippet}
+              ${
+                h.metadata.recommendedRadiusKm
+                  ? `<br/>Radius rekomendasi PVMBG: <strong>${h.metadata.recommendedRadiusKm} km</strong>`
+                  : ""
+              }
+            </div>`
+          : "";
+
       L.circleMarker([h.coordinate.lat, h.coordinate.lng], {
         radius,
         color: "#ffffff",
@@ -139,8 +201,12 @@ export default function GeoChainMap({
         fillColor: color,
         fillOpacity: 0.92,
       })
+        .bindTooltip(
+          `${escapeHtml(h.title)} · ${escapeHtml(h.officialStatus)} (${escapeHtml(h.region)})`,
+          { direction: "top", offset: [0, -6] }
+        )
         .bindPopup(
-          `<div style="min-width:210px">
+          `<div style="min-width:235px">
             <div style="font-weight:700;font-size:13px">${escapeHtml(h.title)}</div>
             <div style="font-size:11px;color:#475569;margin-top:2px">${escapeHtml(h.region)}</div>
             <div style="margin-top:6px;font-size:12px"><strong>Status Resmi:</strong> ${escapeHtml(
@@ -149,7 +215,9 @@ export default function GeoChainMap({
             <div style="margin-top:4px;font-size:11px;color:#334155">${escapeHtml(
               h.summary.slice(0, 180)
             )}</div>
-            <div style="margin-top:6px;font-size:10px;color:#64748b">Sumber: MAGMA Indonesia, PVMBG</div>
+            ${nearbyContextHtml}
+            ${updatedSnippet}
+            <div style="margin-top:4px;font-size:10px;color:#64748b">Sumber: MAGMA Indonesia, PVMBG</div>
           </div>`
         )
         .addTo(group);
@@ -158,15 +226,62 @@ export default function GeoChainMap({
         (h.category === "volcano" && (h.officialLevel ?? 1) >= 2) ||
         h.category === "eruption"
       ) {
-        const radKm = h.metadata.recommendedRadiusKm ?? 5;
+        const radKm = h.metadata.recommendedRadiusKm ?? ((h.officialLevel ?? 2) >= 4 ? 7 : (h.officialLevel ?? 2) >= 3 ? 5 : 3);
+        const recText = h.officialRecommendation
+          ? `<div style="margin-top:4px;font-size:10.5px;color:#334155"><em>"${escapeHtml(
+              h.officialRecommendation.slice(0, 170)
+            )}"</em></div>`
+          : "";
         L.circle([h.coordinate.lat, h.coordinate.lng], {
           radius: radKm * 1000,
           color,
-          weight: 1.2,
+          weight: 1.5,
           dashArray: "6 4",
           fillColor: color,
+          fillOpacity: 0.08,
+        })
+          .bindTooltip(
+            `Radius Rekomendasi PVMBG ${escapeHtml(h.title)}: ${radKm} km (${escapeHtml(
+              h.officialStatus
+            )})`,
+            { sticky: true }
+          )
+          .bindPopup(
+            `<div style="min-width:230px;font-size:11.5px">
+              <div style="font-weight:700;color:${color}">Radius Rekomendasi PVMBG · ${radKm} km</div>
+              <div style="font-weight:600;margin-top:2px">${escapeHtml(h.title)} (${escapeHtml(
+                h.officialStatus
+              )})</div>
+              <div style="margin-top:4px;color:#334155">
+                Lingkaran ini menandakan <strong>zona larangan / pembatasan aktivitas resmi PVMBG</strong> sejauh ${radKm} km dari kawah/puncak (bukan lingkaran aliran magma dan bukan peta sebaran abu).
+              </div>
+              ${recText}
+              <div style="margin-top:5px;font-size:10px;color:#64748b">
+                Catatan: Kedekatan jalan dengan radius ini bukan bukti jalan rusak/tertutup otomatis. Klik titik pada peta untuk memeriksa KRB I/II/III resmi PVMBG.
+              </div>
+            </div>`
+          )
+          .addTo(group);
+      } else if (h.category === "ground_movement") {
+        const gmRadKm = h.metadata.recommendedRadiusKm ?? 4;
+        L.circle([h.coordinate.lat, h.coordinate.lng], {
+          radius: gmRadKm * 1000,
+          color: "#b45309",
+          weight: 1.3,
+          dashArray: "4 4",
+          fillColor: "#b45309",
           fillOpacity: 0.07,
-        }).addTo(group);
+        })
+          .bindTooltip(`Zona Kewaspadaan Gerakan Tanah / Longsor (~${gmRadKm} km)`, { sticky: true })
+          .bindPopup(
+            `<div style="min-width:220px;font-size:11.5px">
+              <div style="font-weight:700;color:#b45309">Zona Kewaspadaan Gerakan Tanah (~${gmRadKm} km)</div>
+              <div style="margin-top:4px;color:#334155">
+                Indikasi koridor rawan tanah longsor di sekitar lereng/tebing. Waspadai potensi hambatan akses, namun konfirmasi penutupan tetap memerlukan laporan lapangan.
+              </div>
+            </div>`
+          )
+          .addTo(group);
       }
     }
 
@@ -205,8 +320,12 @@ export default function GeoChainMap({
         .addTo(group);
     }
 
-    // 3. Rute GeoRoute — render jalur rusak/alternatif lebih dulu, lalu rute tercepat di paling atas!
+    // 3. Rute GeoRoute — render jalur rusak/alternatif lebih dulu, lalu rute tercepat / rute terpilih di paling atas!
     const orderedRoutes = [...routes].sort((a, b) => {
+      if (selectedRouteId) {
+        if (a.id === selectedRouteId) return 1;
+        if (b.id === selectedRouteId) return -1;
+      }
       const rank = (s: RouteCandidate["routeStatus"]) =>
         s === "affected_damaged" ? 0 : s === "alternative_clear" ? 1 : 2;
       return rank(a.routeStatus) - rank(b.routeStatus);
@@ -221,12 +340,14 @@ export default function GeoChainMap({
 
       const isFastest = rt.routeStatus === "recommended_fastest";
       const isDamaged = rt.routeStatus === "affected_damaged";
+      const isSelected = Boolean(selectedRouteId && rt.id === selectedRouteId);
+      const isDimmed = Boolean(selectedRouteId && rt.id !== selectedRouteId && !isDamaged);
 
-      // Casing putih/merah muda di bawah garis utama agar sangat kontras di atas jalan OSM
+      // Casing putih/gelap/merah muda di bawah garis utama agar sangat kontras di atas jalan OSM
       L.polyline(latLngs, {
-        color: isDamaged ? "#fecaca" : "#ffffff",
-        weight: isFastest ? 10 : 8,
-        opacity: 0.92,
+        color: isSelected ? "#0f172a" : isDamaged ? "#fecaca" : "#ffffff",
+        weight: isSelected ? 12 : isFastest ? 10 : 8,
+        opacity: isDimmed ? 0.55 : 0.94,
       }).addTo(group);
 
       const strokeColor = isFastest ? "#059669" : isDamaged ? "#dc2626" : "#2563eb";
@@ -239,8 +360,8 @@ export default function GeoChainMap({
 
       L.polyline(latLngs, {
         color: strokeColor,
-        weight: isFastest ? 6 : 4.5,
-        opacity: 0.98,
+        weight: isSelected ? 7.5 : isFastest ? 6 : 4.5,
+        opacity: isDimmed ? 0.6 : 1,
         dashArray: dashPattern,
         lineCap: "round",
       })
@@ -312,7 +433,7 @@ export default function GeoChainMap({
     if (allRouteLatLngs.length >= 2) {
       map.fitBounds(L.latLngBounds(allRouteLatLngs), { padding: [36, 36] });
     }
-  }, [hazards, facilities, reports, routes, selectedOrigin, selectedDestination]);
+  }, [hazards, facilities, reports, routes, selectedRouteId, selectedOrigin, selectedDestination]);
 
   return (
     <div

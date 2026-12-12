@@ -55,9 +55,10 @@ async function fetchWithTimeout(
   }
 }
 
-// Mutex untuk mencegah login ganda paralel (batas resmi: 1 login sukses / jam)
+// Mutex untuk mencegah login & refresh feed ganda paralel (menjaga batas rate-limit MAGMA)
 const globalForMagma = globalThis as unknown as {
   __magmaLoginPromise?: Promise<string>;
+  __magmaFeedPromise?: Promise<{ data: HazardFeedPayload; attribution: DataAttribution }>;
   __magmaPartialStaleFetchedAt?: string;
 };
 
@@ -386,9 +387,14 @@ export async function getMagmaHazardFeed(): Promise<{
     };
   }
 
-  try {
-    const results = await Promise.allSettled([
-      fetchMagmaAuthJson<MagmaVolcanoRaw[]>("/api/v2/volcano/list"),
+  if (globalForMagma.__magmaFeedPromise) {
+    return globalForMagma.__magmaFeedPromise;
+  }
+
+  const feedTask = (async () => {
+    try {
+      const results = await Promise.allSettled([
+        fetchMagmaAuthJson<MagmaVolcanoRaw[]>("/api/v2/volcano/list"),
       fetchMagmaAuthJson<{ latest?: MagmaVolcanoStatusGroup[] }>("/api/v2/volcano/list/status"),
       fetchMagmaAuthJson<{ data?: MagmaVenRaw[] }>("/api/v2/volcano/ven?page=1"),
       fetchMagmaAuthJson<{ data?: MagmaEarthquakeRaw[] }>("/api/v2/earthquake-tsunami?page=1"),
@@ -485,7 +491,15 @@ export async function getMagmaHazardFeed(): Promise<{
         ),
       };
     }
-    throw err;
+      throw err;
+    }
+  })();
+
+  globalForMagma.__magmaFeedPromise = feedTask;
+  try {
+    return await feedTask;
+  } finally {
+    globalForMagma.__magmaFeedPromise = undefined;
   }
 }
 

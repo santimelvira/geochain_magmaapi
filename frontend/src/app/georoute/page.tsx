@@ -89,6 +89,7 @@ function GeoRouteContent() {
   const [feed, setFeed] = useState<HazardFeedPayload | null>(null);
   const [reports, setReports] = useState<RoadConditionReport[]>([]);
   const [plan, setPlan] = useState<RoutePlanResponse | null>(null);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [attribution, setAttribution] = useState<DataAttribution | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,9 +112,11 @@ function GeoRouteContent() {
         const json = await res.json();
         if (!res.ok || !json.success) {
           setPlan(null);
+          setSelectedRouteId(null);
           setError(json.error || "Gagal menghitung rute.");
         } else {
           setPlan(json.data);
+          setSelectedRouteId(json.data?.routes?.[0]?.id ?? null);
           if (json.attribution) setAttribution(json.attribution);
         }
       } catch {
@@ -389,6 +392,7 @@ function GeoRouteContent() {
             hazards={hazards}
             reports={reports}
             routes={plan?.routes ?? []}
+            selectedRouteId={selectedRouteId}
             selectedOrigin={{ lat: originLat, lng: originLng }}
             selectedDestination={{ lat: destLat, lng: destLng }}
             onMapClick={handleMapClick}
@@ -413,13 +417,39 @@ function GeoRouteContent() {
             </span>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {plan.routes.map((rt) => {
               const theme = getRouteCardTheme(rt.routeStatus);
+              const fastest = plan.routes[0];
+              const diffMin = fastest ? rt.durationMin - fastest.durationMin : 0;
+              const diffKm = fastest ? Number((rt.distanceKm - fastest.distanceKm).toFixed(1)) : 0;
+              const tradeoffNote =
+                rt.routeStatus === "affected_damaged"
+                  ? "Memotong hambatan jalan terverifikasi — jangan dilalui sebelum ada pembukaan resmi."
+                  : rt.id === fastest?.id
+                    ? rt.warnings.length > 0
+                      ? `Rute tercepat, namun memiliki ${rt.warnings.length} peringatan kewaspadaan pada koridor.`
+                      : "Rute tercepat dengan tingkat paparan paling rendah pada data saat ini."
+                    : `${diffMin >= 0 ? `+${diffMin}` : diffMin} menit (${diffKm >= 0 ? `+${diffKm}` : diffKm} km) dibanding rute utama · ${
+                        rt.warnings.length < (fastest?.warnings.length ?? 0)
+                          ? "peringatan risiko paparan lebih sedikit."
+                          : rt.warnings.length === 0
+                            ? "bebas peringatan penutupan terverifikasi."
+                            : `${rt.warnings.length} catatan kewaspadaan pada koridor.`
+                      }`;
+              const impactBadge =
+                rt.impactLevel === "high"
+                  ? { text: "Potensi Dampak: Tinggi", cls: "bg-red-100 text-red-900 border-red-200" }
+                  : rt.impactLevel === "moderate"
+                    ? { text: "Potensi Dampak: Sedang", cls: "bg-amber-100 text-amber-900 border-amber-200" }
+                    : { text: "Potensi Dampak: Rendah", cls: "bg-emerald-100 text-emerald-900 border-emerald-200" };
+              const isSelected = selectedRouteId === rt.id;
               return (
                 <div
                   key={rt.id}
-                  className={`rounded-2xl p-5 shadow-xs transition ${theme.cardClass}`}
+                  className={`rounded-2xl p-5 shadow-xs transition ${theme.cardClass} ${
+                    isSelected ? "ring-2 ring-slate-900 ring-offset-2" : ""
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
@@ -442,14 +472,45 @@ function GeoRouteContent() {
 
                   <h3 className="mt-3 text-sm font-bold text-slate-900">{rt.label}</h3>
 
-                  <div className={`mt-1.5 flex gap-5 text-sm font-bold ${theme.metricClass}`}>
+                  <div className={`mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold ${theme.metricClass}`}>
                     <span>Jarak: {rt.distanceKm} km</span>
                     <span>Estimasi: ~{rt.durationMin} menit</span>
+                    <span>Warning: {rt.warnings.length}</span>
                   </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                    <span className={`rounded-md border px-2 py-0.5 font-semibold ${impactBadge.cls}`}>
+                      {impactBadge.text}
+                    </span>
+                    {rt.elevationProfile && (
+                      <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
+                        Elevasi: {rt.elevationProfile.minElevationM}–{rt.elevationProfile.maxElevationM} mdpl ·
+                        Lereng maks {rt.elevationProfile.maxSlopePercent}%
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-2 rounded-lg bg-slate-900/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-700">
+                    <strong>Perbandingan:</strong> {tradeoffNote}
+                  </p>
 
                   <p className="mt-2 text-xs leading-relaxed text-slate-700">
                     {rt.advisorySummary}
                   </p>
+
+                  {rt.routeStatus !== "affected_damaged" && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRouteId(rt.id)}
+                      className={`mt-3 w-full rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
+                        isSelected
+                          ? "bg-slate-900 text-white"
+                          : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {isSelected ? "✓ Rute Operasional Dipilih" : "Pilih Sebagai Rute Operasional"}
+                    </button>
+                  )}
 
                   {rt.warnings.length > 0 ? (
                     <div className="mt-3.5 space-y-2">

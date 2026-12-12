@@ -105,6 +105,23 @@ export default function InfrastructurePage() {
 
       <AttributionBanner attribution={attribution} compact />
 
+      {osm && (
+        <div
+          role="status"
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            osm.isFallback
+              ? "border-amber-300 bg-amber-50 text-amber-950"
+              : "border-emerald-200 bg-emerald-50/70 text-emerald-950"
+          }`}
+        >
+          Sumber fasilitas publik: <strong>{osm.source}</strong> · Total{" "}
+          <strong>{osm.facilities.length}</strong> titik terdata
+          {osm.isFallback
+            ? " (data cadangan lokal karena Overpass API sedang tidak terjangkau — bukan data live terverifikasi)."
+            : " (data langsung OpenStreetMap, sudah dideduplikasi spasial)."}
+        </div>
+      )}
+
       <GeoChainMap
         center={preset.center}
         zoom={preset.zoom}
@@ -120,6 +137,7 @@ export default function InfrastructurePage() {
             ["hospital", "Rumah Sakit"],
             ["clinic", "Puskesmas / Klinik"],
             ["fire_station", "Pemadam Kebakaran"],
+            ["police", "Pos Kepolisian"],
             ["shelter", "Posko / Pengungsian"],
           ].map(([key, label]) => (
             <button

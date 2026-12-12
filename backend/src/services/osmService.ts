@@ -1,9 +1,84 @@
 import { getServerEnv } from "../config/env";
 import { STUDY_AREA_PRESETS } from "../constants/attribution";
 import { readCache, writeCache } from "../lib/cache/fileCache";
+import { haversineDistanceKm } from "../lib/geo/spatial";
 import type { FacilityCategory, OsmFacilitiesPayload, PublicFacility } from "../types";
 
 const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
+  "lewotobi-florestimur-ntt": [
+    {
+      id: "osm-way-481191701",
+      name: "RSUD dr. Hendrikus Fernandez Larantuka",
+      category: "hospital",
+      coordinate: { lat: -8.31571, lng: 123.01511 },
+      address: "Larantuka, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-11491686640",
+      name: "Puskesmas Boru",
+      category: "clinic",
+      coordinate: { lat: -8.52631, lng: 122.70787 },
+      address: "Wulanggitang, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-11491697130",
+      name: "Puskesmas Ile Bura",
+      category: "clinic",
+      coordinate: { lat: -8.5791, lng: 122.8324 },
+      address: "Ile Bura, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-11491686744",
+      name: "Puskesmas Lewolaga",
+      category: "clinic",
+      coordinate: { lat: -8.4191, lng: 122.80818 },
+      address: "Titehena, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-11491627862",
+      name: "Puskesmas Lato",
+      category: "clinic",
+      coordinate: { lat: -8.36938, lng: 122.75818 },
+      address: "Titehena, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-13985107501",
+      name: "Puskesmas Nagi",
+      category: "clinic",
+      coordinate: { lat: -8.33065, lng: 122.99582 },
+      address: "Larantuka, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-4741260416",
+      name: "Polres Flores Timur (Larantuka)",
+      category: "police",
+      coordinate: { lat: -8.33499, lng: 122.99432 },
+      address: "Larantuka, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+    {
+      id: "osm-node-4741288448",
+      name: "Kodim Larantuka",
+      category: "police",
+      coordinate: { lat: -8.34205, lng: 122.98634 },
+      address: "Larantuka, Kabupaten Flores Timur, NTT",
+      source: "Data Sampel Area Studi",
+      exposureLevel: "unknown",
+    },
+  ],
   "merapi-diy-jateng": [
     {
       id: "fb-merapi-1",
@@ -196,6 +271,27 @@ function mapOsmCategory(tags: Record<string, string> = {}): FacilityCategory {
   return "shelter";
 }
 
+export function deduplicateFacilities(
+  items: PublicFacility[],
+  radiusKm = 0.06
+): PublicFacility[] {
+  const unique: PublicFacility[] = [];
+  for (const item of items) {
+    const existingIdx = unique.findIndex(
+      (u) =>
+        u.category === item.category &&
+        haversineDistanceKm(u.coordinate, item.coordinate) <= radiusKm
+    );
+    if (existingIdx === -1) {
+      unique.push(item);
+    } else if (item.name.length > unique[existingIdx].name.length) {
+      // Pertahankan nama yang lebih lengkap ketika node & way OSM merujuk gedung yang sama
+      unique[existingIdx] = item;
+    }
+  }
+  return unique;
+}
+
 export async function getStudyAreaFacilities(studyAreaId: string): Promise<OsmFacilitiesPayload> {
   const preset =
     STUDY_AREA_PRESETS.find((p) => p.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
@@ -211,32 +307,19 @@ export async function getStudyAreaFacilities(studyAreaId: string): Promise<OsmFa
   const overpassQuery = `
 [out:json][timeout:12];
 (
-  node["amenity"~"hospital|clinic|fire_station|shelter|community_centre"](${south},${west},${north},${east});
-  way["amenity"~"hospital|clinic|fire_station"](${south},${west},${north},${east});
+  node["amenity"~"hospital|clinic|fire_station|police|shelter|community_centre"](${south},${west},${north},${east});
+  way["amenity"~"hospital|clinic|fire_station|police"](${south},${west},${north},${east});
+  node["emergency"~"ambulance_station|assembly_point"](${south},${west},${north},${east});
 );
-out center 60;
+out center 70;
 `.trim();
 
+  const overpassUrls = Array.from(
+    new Set([env.overpassApiUrl, "https://overpass.kumi.systems/api/interpreter"])
+  );
+
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
-    const res = await fetch(env.overpassApiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "GEOCHAIN-MAGMA-Hackathon/0.1 (Emergency Decision Support)",
-      },
-      body: `data=${encodeURIComponent(overpassQuery)}`,
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    clearTimeout(timer);
-
-    if (!res.ok) {
-      throw new Error(`Overpass HTTP ${res.status}`);
-    }
-
-    const json = (await res.json()) as {
+    let json: {
       elements?: Array<{
         id: number;
         lat?: number;
@@ -244,27 +327,73 @@ out center 60;
         center?: { lat: number; lon: number };
         tags?: Record<string, string>;
       }>;
-    };
+    } | null = null;
+    let lastError = "Overpass tidak merespons";
 
-    const parsed: PublicFacility[] = (json.elements ?? [])
-      .map((el) => {
-        const lat = el.lat ?? el.center?.lat;
-        const lng = el.lon ?? el.center?.lon;
-        const name = el.tags?.name?.trim();
-        if (!lat || !lng || !name) return null;
-        return {
-          id: `osm-${el.id}`,
-          osmId: String(el.id),
-          name,
-          category: mapOsmCategory(el.tags),
-          coordinate: { lat, lng },
-          address: el.tags?.["addr:street"] || el.tags?.["addr:full"] || null,
-          source: "OpenStreetMap (Overpass)" as const,
-          exposureLevel: "unknown" as const,
+    for (const url of overpassUrls) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9_000);
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "GEOCHAIN-MAGMA-Hackathon/0.1 (Emergency Decision Support)",
+          },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          lastError = `Overpass HTTP ${res.status} (${url})`;
+          continue;
+        }
+        const text = await res.text();
+        if (!text.trim().startsWith("{")) {
+          lastError = `Overpass non-JSON response (${url})`;
+          continue;
+        }
+        json = JSON.parse(text) as {
+          elements?: Array<{
+            id: number;
+            lat?: number;
+            lon?: number;
+            center?: { lat: number; lon: number };
+            tags?: Record<string, string>;
+          }>;
         };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null)
-      .slice(0, 50);
+        break;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "unknown error";
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (!json) {
+      throw new Error(lastError);
+    }
+
+    const parsed: PublicFacility[] = deduplicateFacilities(
+      (json.elements ?? [])
+        .map((el) => {
+          const lat = el.lat ?? el.center?.lat;
+          const lng = el.lon ?? el.center?.lon;
+          const name = el.tags?.name?.trim();
+          if (!lat || !lng || !name) return null;
+          return {
+            id: `osm-${el.id}`,
+            osmId: String(el.id),
+            name,
+            category: mapOsmCategory(el.tags),
+            coordinate: { lat, lng },
+            address: el.tags?.["addr:street"] || el.tags?.["addr:full"] || null,
+            source: "OpenStreetMap (Overpass)" as const,
+            exposureLevel: "unknown" as const,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+    ).slice(0, 50);
 
     if (parsed.length === 0) {
       throw new Error("Overpass returned 0 named facilities");

@@ -1,4 +1,13 @@
-import { MAGMA_ATTRIBUTION_SOURCE, MAGMA_DISCLAIMER, MAGMA_OFFICIAL_URL } from "@/constants/attribution";
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  MAGMA_ATTRIBUTION_SOURCE,
+  MAGMA_DISCLAIMER,
+  MAGMA_OFFICIAL_URL,
+  STUDY_AREA_PRESETS,
+} from "@/constants/attribution";
+import type { SessionUser } from "@/types";
 
 const OPEN_SOURCE_COMPONENTS = [
   { name: "Next.js (frontend/)", version: "16.x", role: "Frontend Web App & API Proxy Rewrite", license: "MIT" },
@@ -16,6 +25,21 @@ const OPEN_SOURCE_COMPONENTS = [
 ];
 
 export default function SettingsPage() {
+  const [user, setUser] = useState<SessionUser | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/login", { cache: "no-store", signal: controller.signal })
+      .then((r) => r.json())
+      .then((json: { data?: { user?: SessionUser | null } }) => {
+        setUser(json.data?.user ?? null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setUser(null);
+      });
+    return () => controller.abort();
+  }, []);
+
   return (
     <div className="space-y-5">
       <div>
@@ -23,10 +47,41 @@ export default function SettingsPage() {
           Pengaturan, Transparansi Data &amp; Lisensi Open-Source
         </h1>
         <p className="text-xs text-slate-600">
-          Ringkasan kepatuhan teknis, keamanan akses API MAGMA, atribusi data, dan daftar komponen
-          perangkat lunak terbuka GEOCHAIN (arsitektur terpisah <code>frontend/</code> &amp;{" "}
-          <code>backend/</code>).
+          Informasi profil sesi aktif, daftar koridor area studi, kepatuhan teknis API MAGMA, dan
+          daftar komponen perangkat lunak terbuka GEOCHAIN (versi <strong>0.1.0</strong>).
         </p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 text-xs space-y-2">
+          <h2 className="text-sm font-bold text-slate-900">Profil Pengguna &amp; Sesi Aktif</h2>
+          {user ? (
+            <dl className="grid grid-cols-[110px_1fr] gap-y-1.5 text-slate-700">
+              <dt className="font-semibold text-slate-500">Nama</dt>
+              <dd className="font-semibold text-slate-900">{user.name}</dd>
+              <dt className="font-semibold text-slate-500">Email</dt>
+              <dd>{user.email}</dd>
+              <dt className="font-semibold text-slate-500">Peran</dt>
+              <dd>{user.role === "verifier" ? "Verifikator Pusdalops" : "Petugas Lapangan"}</dd>
+              <dt className="font-semibold text-slate-500">Instansi</dt>
+              <dd>{user.agency}</dd>
+            </dl>
+          ) : (
+            <p className="text-slate-500">Memuat informasi sesi pengguna...</p>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 text-xs space-y-2">
+          <h2 className="text-sm font-bold text-slate-900">Area Studi Aktif &amp; Versi Aplikasi</h2>
+          <p className="text-slate-600">
+            Area studi default: <strong>{STUDY_AREA_PRESETS[0].name}</strong> (
+            {STUDY_AREA_PRESETS[0].province}). Tersedia <strong>{STUDY_AREA_PRESETS.length}</strong>{" "}
+            koridor area studi terkendali untuk query OpenStreetMap Overpass.
+          </p>
+          <p className="text-slate-500">
+            Versi platform: <code>GEOCHAIN v0.1.0</code> (Next.js 16 + Express 5 + Turf.js)
+          </p>
+        </section>
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 text-xs space-y-2">

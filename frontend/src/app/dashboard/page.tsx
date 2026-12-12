@@ -88,7 +88,28 @@ function facilityCount(
   return facilities ? facilities.filter((facility) => facility.category === category).length : "—";
 }
 
+const DASHBOARD_PROVINCE_ALIASES: Record<string, RegExp> = {
+  "Nusa Tenggara Timur": /nusa tenggara timur|\bntt\b|flores|lembata|larantuka|ende|maumere|ruteng|labuanbajo|kupang|alor/i,
+  "DI Yogyakarta & Jawa Tengah": /yogyakarta|\bdiy\b|sleman|merapi|jawa tengah|\bjateng\b|magelang|klaten|slamet|dieng|sindoro|sumbing|merbabu/i,
+  "Jawa Timur": /jawa timur|\bjatim\b|lumajang|malang|semeru|bromo|ijen|kelud|raung|banyuwangi|pacitan/i,
+  "Jawa Barat": /jawa barat|\bjabar\b|bandung|garut|tasikmalaya|cianjur|sukabumi|ciremai|papandayan|guntur|salak|gede|tangkuban/i,
+  "Sumatera Barat": /sumatera barat|\bsumbar\b|padang|agam|bukittinggi|marapi|kerinci|talang|tandikat/i,
+  "Nusa Tenggara Barat": /nusa tenggara barat|\bntb\b|lombok|sumbawa|bima|rinjani/i,
+  "Sumatera Utara": /sumatera utara|\bsumut\b|sinabung|karo|sibayak|toba|nias/i,
+  "Sulawesi Utara": /sulawesi utara|\bsulut\b|manado|lokon|soputan|karangetang|ruang|awu|mahawu/i,
+  "Maluku Utara": /maluku utara|\bmalut\b|halmahera|gamalama|dukono|ibu|gamkonora|ternate/i,
+};
+
+function matchesDashboardProvince(event: NormalizedHazardEvent, province: string): boolean {
+  if (province === "all") return true;
+  const text = `${event.region} ${event.title}`;
+  const alias = DASHBOARD_PROVINCE_ALIASES[province];
+  return alias ? alias.test(text) : text.toLowerCase().includes(province.toLowerCase());
+}
+
 export default function DashboardPage() {
+  const [studyAreaId, setStudyAreaId] = useState(STUDY_AREA_PRESETS[0].id);
+  const [provinceFilter, setProvinceFilter] = useState<string>(STUDY_AREA_PRESETS[0].province);
   const [feed, setFeed] = useState<HazardFeedPayload | null>(null);
   const [attribution, setAttribution] = useState<DataAttribution | null>(null);
   const [reports, setReports] = useState<RoadConditionReport[] | null>(null);
@@ -103,7 +124,7 @@ export default function DashboardPage() {
       fetchApiEnvelope<HazardFeedPayload>("/api/magma", signal),
       fetchApiEnvelope<RoadConditionReport[]>("/api/reports", signal),
       fetchApiEnvelope<OsmFacilitiesPayload>(
-        `/api/osm?studyAreaId=${encodeURIComponent(STUDY_AREA_PRESETS[0].id)}`,
+        `/api/osm?studyAreaId=${encodeURIComponent(studyAreaId)}`,
         signal
       ),
     ]);
@@ -141,7 +162,7 @@ export default function DashboardPage() {
 
     setSourceErrors(errors);
     setLoading(false);
-  }, []);
+  }, [studyAreaId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -149,7 +170,11 @@ export default function DashboardPage() {
     return () => controller.abort();
   }, [loadAll]);
 
-  const events = useMemo(() => getEvents(feed), [feed]);
+  const allEvents = useMemo(() => getEvents(feed), [feed]);
+  const events = useMemo(
+    () => allEvents.filter((event) => matchesDashboardProvince(event, provinceFilter)),
+    [allEvents, provinceFilter]
+  );
   const recentEvents = events.slice(0, 4);
   const recentReports = useMemo(
     () =>
@@ -162,7 +187,8 @@ export default function DashboardPage() {
   const inspectionCount = reports?.filter(
     (report) => report.status === "Pending" || report.status === "Needs Confirmation"
   ).length;
-  const studyArea = STUDY_AREA_PRESETS[0];
+  const studyArea =
+    STUDY_AREA_PRESETS.find((preset) => preset.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
 
   return (
     <div className="space-y-6">
@@ -171,15 +197,47 @@ export default function DashboardPage() {
         title="Dashboard Komando Tanggap Darurat"
         description="Pantau kejadian geologi, laporan akses, dan fasilitas dari data yang tersedia. Informasi ini mendukung keputusan petugas dan bukan jaminan keselamatan rute."
         action={
-          <button
-            type="button"
-            onClick={() => void loadAll()}
-            disabled={loading}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-          >
-            <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            Muat ulang
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter provinsi"
+              value={provinceFilter}
+              onChange={(event) => setProvinceFilter(event.target.value)}
+              className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            >
+              <option value="all">Semua Provinsi</option>
+              {Object.keys(DASHBOARD_PROVINCE_ALIASES).map((prov) => (
+                <option key={prov} value={prov}>
+                  {prov}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Pilih area studi"
+              value={studyAreaId}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                setStudyAreaId(nextId);
+                const nextPreset = STUDY_AREA_PRESETS.find((preset) => preset.id === nextId);
+                if (nextPreset) setProvinceFilter(nextPreset.province);
+              }}
+              className="min-h-10 max-w-[230px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            >
+              {STUDY_AREA_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              disabled={loading}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            >
+              <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              Muat ulang
+            </button>
+          </div>
         }
       />
 

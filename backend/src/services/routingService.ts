@@ -6,11 +6,16 @@ import {
   findIntersectingVerifiedClosures,
   isEligibleForRouteAvoidance,
 } from "../lib/geo/spatial";
+import {
+  buildTerrainSlopeWarning,
+  fetchRouteElevationProfile,
+} from "./elevationService";
 import type {
   Coordinate,
   NormalizedHazardEvent,
   RoadConditionReport,
   RouteCandidate,
+  RouteImpactLevel,
   RoutePlanResponse,
   RouteRequestInput,
   RouteVisualStatus,
@@ -53,8 +58,9 @@ interface RawRoutePath {
   isAvoidedDetour?: boolean;
 }
 
-const ORS_REQUEST_TIMEOUT_MS = 10_000;
-const OSRM_REQUEST_TIMEOUT_MS = 8_000;
+const ORS_REQUEST_TIMEOUT_MS = 8_000;
+const OSRM_REQUEST_TIMEOUT_MS = 5_000;
+const EXTRA_PROBE_BUDGET_MS = 8_000;
 
 async function fetchOpenRouteService(
   input: RouteRequestInput,
@@ -68,7 +74,7 @@ async function fetchOpenRouteService(
       [input.origin.lng, input.origin.lat],
       [input.destination.lng, input.destination.lat],
     ],
-    alternative_routes: { target_count: 2, weight_factor: 1.5, share_factor: 0.6 },
+    alternative_routes: { target_count: 3, weight_factor: 1.6, share_factor: 0.6 },
   };
 
   if (avoidPolygons) {
@@ -120,7 +126,8 @@ async function fetchOsrmPath(
   alternatives = true
 ): Promise<RawRoutePath[]> {
   const coordStr = waypoints.map((w) => `${w.lng},${w.lat}`).join(";");
-  const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&alternatives=${alternatives}`;
+  const altParam = alternatives ? "3" : "false";
+  const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&alternatives=${altParam}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), OSRM_REQUEST_TIMEOUT_MS);
   try {
@@ -208,7 +215,7 @@ export async function planEmergencyRoute(
       if (!hasClearRoute) {
         const hitClosures = findIntersectingVerifiedClosures(baseOsrm[0].coords, activeVerified, now);
         if (hitClosures.length > 0) {
-          for (const offsetKm of [2.5, 4.0, 6.0]) {
+          for (const offsetKm of [3.0, 5.5]) {
             const [wpLeft, wpRight] = computeDetourWaypoints(
               input.origin,
               input.destination,
@@ -237,6 +244,40 @@ export async function planEmergencyRoute(
         limitations.push(
           "Menggunakan jaringan jalan OSRM Open-Source: jalur terdampak jalan rusak ditampilkan merah titik-titik sebagai pembanding terhadap rute pengalihan bebas hambatan."
         );
+      }
+    }
+
+    // Jika OSRM hanya mengembalikan < 3 kandidat rute & anggaran waktu masih cukup, cari jalur alternatif nyata
+    if (rawRoutes.length > 0 && rawRoutes.length < 3 && Date.now() - now < EXTRA_PROBE_BUDGET_MS) {
+      const midReportLike: RoadConditionReport = {
+        id: "mid-probe",
+        roadName: "Koridor Tengah",
+        category: "road_closed",
+        severity: "low",
+        coordinate: {
+          lat: (input.origin.lat + input.destination.lat) / 2,
+          lng: (input.origin.lng + input.destination.lng) / 2,
+        },
+        affectedRadiusM: 300,
+        description: "",
+        reportedBy: { id: "sys", name: "sys", agency: "sys" },
+        reportedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + 3600_000).toISOString(),
+        status: "Pending",
+        auditTrail: [],
+      };
+      const [wpAltLeft, wpAltRight] = computeDetourWaypoints(
+        input.origin,
+        input.destination,
+        midReportLike,
+        3.5
+      );
+      const [altLeft, altRight] = await Promise.all([
+        fetchOsrmPath([input.origin, wpAltLeft, input.destination], false),
+        fetchOsrmPath([input.origin, wpAltRight, input.destination], false),
+      ]);
+      for (const alt of [...altLeft, ...altRight]) {
+        rawRoutes.push(alt);
       }
     }
   }
@@ -290,7 +331,37 @@ export async function planEmergencyRoute(
   let recommendedAssigned = false;
   let altIndex = 1;
 
-  const routes: RouteCandidate[] = deduped.slice(0, 3).map((item, idx) => {
+  const clearTop = deduped.filter((d) => !d.isDamaged);
+  const damagedTop = deduped.filter((d) => d.isDamaged);
+  const topCandidates =
+    clearTop.length > 0 && damagedTop.length > 0
+      ? [...clearTop.slice(0, 2), damagedTop[0]]
+      : deduped.slice(0, 3);
+  const elevationProfiles = await Promise.all(
+    topCandidates.map((item) => fetchRouteElevationProfile(item.rt.coords))
+  );
+
+  const enrichedTop = topCandidates.map((item, idx) => {
+    const elevationProfile = elevationProfiles[idx];
+    const slopeWarning = buildTerrainSlopeWarning(elevationProfile);
+    const warnings = slopeWarning ? [...item.warnings, slopeWarning] : item.warnings;
+    const impactLevel: RouteImpactLevel =
+      item.isDamaged || warnings.some((w) => w.severity === "critical")
+        ? "high"
+        : warnings.length > 0
+          ? "moderate"
+          : "low";
+    return {
+      ...item,
+      warnings,
+      elevationProfile,
+      impactLevel,
+    };
+  });
+
+  const fastestWarningsCount = enrichedTop[0]?.warnings.length ?? 0;
+
+  const routes: RouteCandidate[] = enrichedTop.map((item, idx) => {
     let routeStatus: RouteVisualStatus;
     let label: string;
     let advisorySummary: string;
@@ -304,17 +375,22 @@ export async function planEmergencyRoute(
     } else if (!recommendedAssigned) {
       recommendedAssigned = true;
       routeStatus = "recommended_fastest";
-      label = "Rute Tercepat Bebas Hambatan (Rekomendasi)";
+      label = "Rute 1 — Tercepat Bebas Penutupan (Rekomendasi)";
       const warnCount = item.warnings.length;
       advisorySummary =
         warnCount > 0
-          ? `Rute tercepat yang bebas dari penutupan jalan terverifikasi, dengan ${warnCount} catatan kewaspadaan di sekitar koridor.`
-          : "Rute tercepat yang tidak memotong penutupan jalan terverifikasi maupun zona inti bahaya aktif pada waktu kalkulasi.";
+          ? `Rute tercepat bebas penutupan terverifikasi, tetapi memiliki ${warnCount} warning otomatis (proksimitas bahaya/lereng/laporan awal) pada koridor.`
+          : "Rute tercepat yang tidak memotong penutupan jalan terverifikasi maupun peringatan bahaya aktif pada waktu kalkulasi.";
     } else {
       routeStatus = "alternative_clear";
-      label = `Rute Alternatif Cadangan ${altIndex++}`;
-      advisorySummary =
-        "Jalur alternatif cadangan yang juga bebas dari penutupan jalan terverifikasi apabila rute utama padat.";
+      const isLowerRisk = item.warnings.length < fastestWarningsCount;
+      const num = altIndex++;
+      label = isLowerRisk
+        ? `Rute ${num + 1} — Alternatif Risiko Paparan Lebih Rendah`
+        : `Rute ${num + 1} — Alternatif Cadangan`;
+      advisorySummary = isLowerRisk
+        ? `Waktu tempuh lebih lama dibanding rute tercepat, tetapi memiliki lebih sedikit peringatan potensi bahaya/lereng (${item.warnings.length} vs ${fastestWarningsCount} warning).`
+        : "Jalur alternatif cadangan yang juga bebas dari penutupan jalan terverifikasi apabila rute utama padat atau perlu pengalihan.";
     }
 
     return {
@@ -328,6 +404,8 @@ export async function planEmergencyRoute(
       geometry: item.rt.coords,
       avoidedClosureIds: item.isDamaged ? [] : avoidInfo.usedIds,
       warnings: item.warnings,
+      impactLevel: item.impactLevel,
+      elevationProfile: item.elevationProfile,
       advisorySummary,
     };
   });
