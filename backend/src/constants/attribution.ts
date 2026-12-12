@@ -37,13 +37,59 @@ export const VOLCANO_LEVEL_MAP: Record<
   },
 };
 
+export const KRB_VOLCANO_ZONES = [
+  {
+    zone: "KRB III",
+    level: "Kerawanan Sangat Tinggi",
+    color: "#dc2626",
+    hazards: "Aliran awan panas, aliran lava, guguran batu, lontaran batu pijar, dan gas beracun.",
+    roadImpact: "Akses jalan berpotensi terputus total; hanya untuk evakuasi mendesak sesuai arahan PVMBG/BPBD.",
+  },
+  {
+    zone: "KRB II",
+    level: "Kerawanan Tinggi",
+    color: "#ea580c",
+    hazards: "Potensi aliran awan panas, aliran lahar, lontaran batu, dan hujan abu lebat.",
+    roadImpact: "Koridor jalan berpotensi terganggu jarak pandang dan material vulkanik; siapkan rute alternatif.",
+  },
+  {
+    zone: "KRB I",
+    level: "Kerawanan Menengah",
+    color: "#ca8a04",
+    hazards: "Potensi aliran lahar pada lembah sungai berhulu puncak serta hujan abu vulkanik.",
+    roadImpact: "Jembatan dan jalan yang melintasi aliran sungai berhulu gunung api perlu diwaspadai saat hujan.",
+  },
+] as const;
+
+/**
+ * Area uji utama difokuskan pada Jawa Timur (Kawasan Gunung Semeru, Lumajang)
+ * diikuti 4 area studi multi-bahaya lainnya di Indonesia.
+ */
 export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
   {
+    id: "semeru-lumajang",
+    name: "Jawa Timur: Kawasan Semeru (Lumajang - Malang)",
+    province: "Jawa Timur",
+    description:
+      "Area uji spesifik Jawa Timur: koridor evakuasi dan distribusi logistik Pronojiwo, Candipuro, dan Pasirian menuju RS rujukan Lumajang.",
+    center: { lat: -8.16, lng: 113.06 },
+    zoom: 11,
+    bbox: { south: -8.32, west: 112.82, north: -8.02, east: 113.28 },
+    defaultOrigin: {
+      name: "Posko Candipuro (Lumajang)",
+      coordinate: { lat: -8.1986, lng: 113.0472 },
+    },
+    defaultDestination: {
+      name: "RSUD dr. Haryoto Lumajang",
+      coordinate: { lat: -8.1332, lng: 113.2248 },
+    },
+  },
+  {
     id: "merapi-diy-jateng",
-    name: "Kawasan Merapi (Sleman – Magelang – Klaten)",
+    name: "Kawasan Merapi (Sleman - Magelang - Klaten)",
     province: "DI Yogyakarta & Jawa Tengah",
     description:
-      "Koridor evakuasi dan distribusi logistik lereng selatan–barat Gunung Merapi menuju RS rujukan & posko utama.",
+      "Koridor evakuasi dan distribusi logistik lereng selatan-barat Gunung Merapi menuju RS rujukan & posko utama.",
     center: { lat: -7.62, lng: 110.42 },
     zoom: 11,
     bbox: { south: -7.82, west: 110.22, north: -7.45, east: 110.62 },
@@ -57,26 +103,8 @@ export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
     },
   },
   {
-    id: "semeru-lumajang",
-    name: "Kawasan Semeru (Lumajang – Malang)",
-    province: "Jawa Timur",
-    description:
-      "Koridor akses bantuan dan evakuasi sekitar Pronojiwo, Candipuro, dan Pasirian menuju pusat layanan Lumajang.",
-    center: { lat: -8.16, lng: 113.06 },
-    zoom: 11,
-    bbox: { south: -8.32, west: 112.82, north: -8.02, east: 113.28 },
-    defaultOrigin: {
-      name: "Posko Candipuro",
-      coordinate: { lat: -8.1986, lng: 113.0472 },
-    },
-    defaultDestination: {
-      name: "RSUD dr. Haryoto Lumajang",
-      coordinate: { lat: -8.1332, lng: 113.2248 },
-    },
-  },
-  {
     id: "bandung-raya",
-    name: "Bandung Raya (Lembang – Bandung Barat)",
+    name: "Bandung Raya (Lembang - Bandung Barat)",
     province: "Jawa Barat",
     description:
       "Koridor kesiapsiagaan aktivitas Gunung Tangkuban Parahu, Sesar Lembang, dan rawan gerakan tanah.",
@@ -94,7 +122,7 @@ export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
   },
   {
     id: "marapi-sumbar",
-    name: "Kawasan Marapi (Agam – Tanah Datar – Bukittinggi)",
+    name: "Kawasan Marapi (Agam - Tanah Datar - Bukittinggi)",
     province: "Sumatera Barat",
     description:
       "Koridor evakuasi dan distribusi logistik lereng Gunung Marapi menuju fasilitas kesehatan rujukan Bukittinggi & Padang Panjang.",
@@ -112,7 +140,7 @@ export const STUDY_AREA_PRESETS: StudyAreaPreset[] = [
   },
   {
     id: "padang-tsunami-longsor",
-    name: "Pesisir Padang – Sitinjau Lauik (Tsunami, Gempa & Longsor)",
+    name: "Pesisir Padang - Sitinjau Lauik (Tsunami, Gempa & Longsor)",
     province: "Sumatera Barat",
     description:
       "Koridor multi-bahaya evakuasi tsunami pesisir Kota Padang menuju zona tinggi By Pass serta akses logistik perbukitan rawan tanah longsor.",

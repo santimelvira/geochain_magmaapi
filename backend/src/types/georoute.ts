@@ -7,6 +7,8 @@ export type RouteVisualStatus =
   | "alternative_clear"
   | "affected_damaged";
 
+export type RouteImpactLevel = "rendah" | "sedang" | "tinggi";
+
 export interface RouteRequestInput {
   origin: Coordinate;
   destination: Coordinate;
@@ -17,12 +19,38 @@ export interface RouteRequestInput {
 }
 
 export interface RouteHazardWarning {
-  sourceType: "magma_proximity" | "verified_closure" | "unverified_report";
+  sourceType:
+    | "magma_proximity"
+    | "verified_closure"
+    | "unverified_report"
+    | "terrain_steep_slope";
   refId: string;
   title: string;
   distanceKm: number;
   severity: "info" | "warning" | "critical";
+  /** True untuk warning otomatis (bahaya MAGMA / lereng DEM), false untuk kerusakan terkonfirmasi */
+  isAutomaticWarning?: boolean;
   explanation: string;
+}
+
+export interface RouteTerrainPoint {
+  lat: number;
+  lng: number;
+  elevationM: number;
+  slopePct: number;
+  classification: "curam" | "sangat_curam";
+}
+
+export interface RouteTerrainProfile {
+  available: boolean;
+  minElevationM: number | null;
+  maxElevationM: number | null;
+  elevationGainM: number | null;
+  maxSlopePct: number | null;
+  steepSegmentCount: number;
+  verySteepSegmentCount: number;
+  source: string;
+  steepPoints: RouteTerrainPoint[];
 }
 
 export interface RouteCandidate {
@@ -37,6 +65,18 @@ export interface RouteCandidate {
   geometry: [number, number][];
   avoidedClosureIds: string[];
   warnings: RouteHazardWarning[];
+  /** Jumlah segmen/warning otomatis (bahaya & DEM) tanpa menunggu validasi manual */
+  autoWarningCount?: number;
+  /** Jumlah laporan kerusakan jalan yang sudah dikonfirmasi Verified */
+  confirmedDamageCount?: number;
+  /** Jenis potensi bahaya yang terdeteksi sepanjang koridor */
+  detectedHazardTypes?: string[];
+  /** Tingkat potensi dampak gabungan */
+  impactLevel?: RouteImpactLevel;
+  /** Alasan sistem merekomendasikan atau menandai rute ini */
+  recommendationReason?: string;
+  /** Profil elevasi dan kemiringan lereng berbasis DEM */
+  terrainProfile?: RouteTerrainProfile;
   /** Penjelasan transparan; tidak pernah mengklaim "100% aman" */
   advisorySummary: string;
 }

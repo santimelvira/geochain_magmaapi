@@ -1,9 +1,78 @@
 import { getServerEnv } from "../config/env";
 import { STUDY_AREA_PRESETS } from "../constants/attribution";
 import { readCacheAsync, writeCacheAsync } from "../lib/cache/fileCache";
+import { haversineDistanceKm } from "../lib/geo/spatial";
 import type { FacilityCategory, OsmFacilitiesPayload, PublicFacility } from "../types";
 
 const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
+  "semeru-lumajang": [
+    {
+      id: "fb-semeru-1",
+      name: "RSUD dr. Haryoto Lumajang",
+      category: "hospital",
+      coordinate: { lat: -8.1332, lng: 113.2248 },
+      address: "Jl. Basuki Rahmat No. 5, Lumajang, Jawa Timur",
+      source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-2",
+      name: "Puskesmas Candipuro",
+      category: "clinic",
+      coordinate: { lat: -8.1986, lng: 113.0472 },
+      address: "Candipuro, Lumajang, Jawa Timur",
+      source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-3",
+      name: "RSUD Pasirian",
+      category: "hospital",
+      coordinate: { lat: -8.2116, lng: 113.1128 },
+      address: "Jl. Raya Pasirian, Lumajang, Jawa Timur",
+      source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-4",
+      name: "Puskesmas Pronojiwo",
+      category: "clinic",
+      coordinate: { lat: -8.2131, lng: 112.9369 },
+      address: "Pronojiwo, Lumajang, Jawa Timur",
+      source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-5",
+      name: "Posko BPBD & SAR Kabupaten Lumajang",
+      category: "sar_post",
+      coordinate: { lat: -8.1355, lng: 113.2189 },
+      address: "Jl. Veteran No. 76, Lumajang, Jawa Timur",
+      source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
+      exposureLevel: "unknown",
+    },
+    {
+      id: "fb-semeru-6",
+      name: "Pos Pemadam Kebakaran Lumajang",
+      category: "fire_station",
+      coordinate: { lat: -8.1342, lng: 113.2267 },
+      address: "Tompokersan, Lumajang, Jawa Timur",
+      source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
+      exposureLevel: "unknown",
+    },
+  ],
   "merapi-diy-jateng": [
     {
       id: "fb-merapi-1",
@@ -12,6 +81,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -7.6869, lng: 110.3418 },
       address: "Jl. Bhayangkara No. 48, Murangan, Sleman",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -21,6 +92,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -7.6666, lng: 110.4158 },
       address: "Jl. Kaliurang KM 17, Pakem, Sleman",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -30,6 +103,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -7.6561, lng: 110.4614 },
       address: "Argomulyo, Cangkringan, Sleman",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -39,6 +114,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -7.6388, lng: 110.4712 },
       address: "Glagaharjo, Cangkringan, Sleman",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -48,44 +125,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -7.5811, lng: 110.2899 },
       address: "Jl. Kartini No. 13, Muntilan, Magelang",
       source: "Data Sampel Area Studi",
-      exposureLevel: "unknown",
-    },
-  ],
-  "semeru-lumajang": [
-    {
-      id: "fb-semeru-1",
-      name: "RSUD dr. Haryoto Lumajang",
-      category: "hospital",
-      coordinate: { lat: -8.1332, lng: 113.2248 },
-      address: "Jl. Basuki Rahmat No. 5, Lumajang",
-      source: "Data Sampel Area Studi",
-      exposureLevel: "unknown",
-    },
-    {
-      id: "fb-semeru-2",
-      name: "Puskesmas Candipuro",
-      category: "clinic",
-      coordinate: { lat: -8.1986, lng: 113.0472 },
-      address: "Candipuro, Lumajang",
-      source: "Data Sampel Area Studi",
-      exposureLevel: "unknown",
-    },
-    {
-      id: "fb-semeru-3",
-      name: "RSUD Pasirian",
-      category: "hospital",
-      coordinate: { lat: -8.2116, lng: 113.1128 },
-      address: "Jl. Raya Pasirian, Lumajang",
-      source: "Data Sampel Area Studi",
-      exposureLevel: "unknown",
-    },
-    {
-      id: "fb-semeru-4",
-      name: "Puskesmas Pronojiwo",
-      category: "clinic",
-      coordinate: { lat: -8.2131, lng: 112.9369 },
-      address: "Pronojiwo, Lumajang",
-      source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
   ],
@@ -97,6 +138,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -6.8979, lng: 107.5988 },
       address: "Jl. Pasteur No. 38, Bandung",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -106,6 +149,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -6.8147, lng: 107.6194 },
       address: "Jl. Raya Lembang No. 11, Bandung Barat",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -115,6 +160,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -6.7945, lng: 107.6512 },
       address: "Cikole, Lembang, Bandung Barat",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
   ],
@@ -126,6 +173,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -0.3008, lng: 100.3717 },
       address: "Jl. Dr. Abdul Rivai No. 1, Bukittinggi",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -135,6 +184,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -0.4596, lng: 100.4158 },
       address: "Jl. Tabek Gadang, Padang Panjang",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -144,6 +195,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -0.3552, lng: 100.4228 },
       address: "Sungai Pua, Kabupaten Agam",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
   ],
@@ -155,6 +208,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -0.8977, lng: 100.3982 },
       address: "Jl. Air Paku, Sungai Sapih, Kuranji, Padang",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -164,6 +219,8 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -0.9434, lng: 100.3669 },
       address: "Jl. Perintis Kemerdekaan, Padang Timur",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
@@ -173,21 +230,35 @@ const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
       coordinate: { lat: -0.9132, lng: 100.3519 },
       address: "Ulak Karang, Padang Utara",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
     {
       id: "fb-padang-4",
-      name: "Pos Pemadam & SAR Lubuk Kilangan (Akses Sitinjau Lauik)",
-      category: "fire_station",
+      name: "Pos Pemadam & SAR Lubuk Kilangan",
+      category: "sar_post",
       coordinate: { lat: -0.9531, lng: 100.4398 },
       address: "Lubuk Kilangan, Padang",
       source: "Data Sampel Area Studi",
+      dataOrigin: "local_fallback",
+      isVerifiedLocation: false,
       exposureLevel: "unknown",
     },
   ],
 };
 
 function mapOsmCategory(tags: Record<string, string> = {}): FacilityCategory {
+  const lowerName = (tags.name ?? "").toLowerCase();
+  if (
+    tags.emergency === "disaster_response" ||
+    tags.emergency === "mountain_rescue" ||
+    lowerName.includes("basarnas") ||
+    lowerName.includes("pos sar") ||
+    lowerName.includes("bpbd")
+  ) {
+    return "sar_post";
+  }
   if (tags.amenity === "hospital") return "hospital";
   if (tags.amenity === "clinic" || tags.healthcare) return "clinic";
   if (tags.amenity === "school" || tags.amenity === "university") return "school";
@@ -196,10 +267,28 @@ function mapOsmCategory(tags: Record<string, string> = {}): FacilityCategory {
   return "shelter";
 }
 
+/**
+ * Menghapus duplikasi fasilitas OSM (mis. node & way dengan nama mirip dalam jarak <= 150 m).
+ */
+export function deduplicateFacilities(list: PublicFacility[]): PublicFacility[] {
+  const deduped: PublicFacility[] = [];
+  for (const item of list) {
+    const normName = item.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const isDup = deduped.some((existing) => {
+      const existingName = existing.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const sameName = existingName === normName;
+      const distKm = haversineDistanceKm(existing.coordinate, item.coordinate);
+      return (sameName && distKm <= 0.4) || (existing.category === item.category && distKm <= 0.12);
+    });
+    if (!isDup) deduped.push(item);
+  }
+  return deduped;
+}
+
 export async function getStudyAreaFacilities(studyAreaId: string): Promise<OsmFacilitiesPayload> {
   const preset =
     STUDY_AREA_PRESETS.find((p) => p.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
-  const cacheKey = `osm_facilities_${preset.id}`;
+  const cacheKey = `osm_facilities_v2_${preset.id}`;
   const cached = await readCacheAsync<OsmFacilitiesPayload>(cacheKey);
 
   if (cached.record && !cached.isExpired) {
@@ -213,8 +302,10 @@ export async function getStudyAreaFacilities(studyAreaId: string): Promise<OsmFa
 (
   node["amenity"~"hospital|clinic|fire_station|shelter|community_centre"](${south},${west},${north},${east});
   way["amenity"~"hospital|clinic|fire_station"](${south},${west},${north},${east});
+  node["emergency"~"ambulance_station|disaster_response|mountain_rescue"](${south},${west},${north},${east});
+  way["emergency"~"ambulance_station|disaster_response"](${south},${west},${north},${east});
 );
-out center 60;
+out center 80;
 `.trim();
 
   try {
@@ -224,7 +315,7 @@ out center 60;
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "GEOCHAIN-MAGMA-Hackathon/0.1 (Emergency Decision Support)",
+        "User-Agent": "GEOCHAIN-MAGMA-Hackathon/0.2 (Emergency Decision Support)",
       },
       body: `data=${encodeURIComponent(overpassQuery)}`,
       signal: controller.signal,
@@ -246,7 +337,7 @@ out center 60;
       }>;
     };
 
-    const parsed: PublicFacility[] = (json.elements ?? [])
+    const rawParsed: PublicFacility[] = (json.elements ?? [])
       .map((el) => {
         const lat = el.lat ?? el.center?.lat;
         const lng = el.lon ?? el.center?.lon;
@@ -257,14 +348,17 @@ out center 60;
           osmId: String(el.id),
           name,
           category: mapOsmCategory(el.tags),
-          coordinate: { lat, lng },
+          coordinate: { lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) },
           address: el.tags?.["addr:street"] || el.tags?.["addr:full"] || null,
           source: "OpenStreetMap (Overpass)" as const,
+          dataOrigin: "osm_live" as const,
+          isVerifiedLocation: false,
           exposureLevel: "unknown" as const,
         };
       })
-      .filter((x): x is NonNullable<typeof x> => x !== null)
-      .slice(0, 50);
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const parsed = deduplicateFacilities(rawParsed).slice(0, 50);
 
     if (parsed.length === 0) {
       throw new Error("Overpass returned 0 named facilities");
@@ -279,7 +373,7 @@ out center 60;
       isFallback: false,
     };
 
-    await writeCacheAsync(cacheKey, payload, 6 * 3600); // Cache 6 jam
+    await writeCacheAsync(cacheKey, payload, 6 * 3600);
     return payload;
   } catch (err) {
     console.warn(
@@ -288,7 +382,6 @@ out center 60;
       }`
     );
 
-    // Jika tersedia cache Overpass asli sebelumnya, pertahankan daripada menimpa dengan data sampel
     if (cached.record && !cached.record.value.isFallback) {
       return cached.record.value;
     }
@@ -296,7 +389,7 @@ out center 60;
     const fallback: OsmFacilitiesPayload = {
       studyAreaId: preset.id,
       bbox: preset.bbox,
-      facilities: FALLBACK_FACILITIES[preset.id] ?? FALLBACK_FACILITIES["merapi-diy-jateng"],
+      facilities: FALLBACK_FACILITIES[preset.id] ?? FALLBACK_FACILITIES["semeru-lumajang"],
       fetchedAt: new Date().toISOString(),
       source: "Fallback Lokal (Overpass Tidak Tersedia)",
       isFallback: true,

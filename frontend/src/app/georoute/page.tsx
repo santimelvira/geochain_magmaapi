@@ -19,16 +19,16 @@ import type {
 
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
-  loading: () => <MapSkeleton className="h-[440px]" label="Memuat peta GeoRoute" />,
+  loading: () => <MapSkeleton className="h-[430px]" label="Memuat peta GeoRoute" />,
 });
 
 function getRouteCardTheme(status: RouteCandidate["routeStatus"]) {
   if (status === "recommended_fastest") {
     return {
-      cardClass: "border border-emerald-400 border-l-4 border-l-emerald-600 bg-emerald-50/30",
+      cardClass: "border border-emerald-400 border-l-4 border-l-emerald-600 bg-emerald-50/25",
       badgeClass: "bg-emerald-700 text-white",
-      badgeText: "RUTE TERCEPAT · DIREKOMENDASIKAN",
-      lineSampleClass: "h-1.5 w-7 rounded bg-emerald-600",
+      badgeText: "DIREKOMENDASIKAN",
+      lineSampleClass: "h-1.5 w-6 rounded bg-emerald-600",
       metricClass: "text-emerald-900",
     };
   }
@@ -36,18 +36,24 @@ function getRouteCardTheme(status: RouteCandidate["routeStatus"]) {
     return {
       cardClass: "border border-red-300 border-l-4 border-l-red-600 bg-red-50/40",
       badgeClass: "bg-red-700 text-white",
-      badgeText: "JALUR RUSAK / TERBLOKIR · HINDARI",
-      lineSampleClass: "w-7 border-t-[3px] border-dotted border-red-600",
+      badgeText: "TERDAMPAK KERUSAKAN",
+      lineSampleClass: "w-6 border-t-[3px] border-dotted border-red-600",
       metricClass: "text-red-900 line-through decoration-red-400",
     };
   }
   return {
     cardClass: "border border-blue-200 border-l-4 border-l-[#2563EB] bg-white",
     badgeClass: "bg-[#2563EB] text-white",
-    badgeText: "RUTE ALTERNATIF CADANGAN",
-    lineSampleClass: "w-7 border-t-[3px] border-dashed border-[#2563EB]",
+    badgeText: "ALTERNATIF",
+    lineSampleClass: "w-6 border-t-[3px] border-dashed border-[#2563EB]",
     metricClass: "text-[#173B75]",
   };
+}
+
+function getImpactBadge(level: RouteCandidate["impactLevel"]) {
+  if (level === "tinggi") return "border-red-300 bg-red-50 text-red-900";
+  if (level === "sedang") return "border-amber-300 bg-amber-50 text-amber-900";
+  return "border-emerald-300 bg-emerald-50 text-emerald-900";
 }
 
 function GeoRouteContent() {
@@ -71,7 +77,7 @@ function GeoRouteContent() {
       ? Number(qDestLng)
       : preset.defaultDestination.coordinate.lng
   );
-  const [missionType, setMissionType] = useState<EmergencyMissionType>("evacuation");
+  const [missionType, setMissionType] = useState<EmergencyMissionType>("logistics_delivery");
   const [avoidVerified, setAvoidVerified] = useState(true);
   const [pickMode, setPickMode] = useState<"origin" | "destination" | null>(null);
 
@@ -181,14 +187,14 @@ function GeoRouteContent() {
   return (
     <div className="space-y-3">
       <PageHeader
-        eyebrow="GeoRoute · Emergency Routing"
-        title="Perencanaan Rute Evakuasi & Distribusi Bantuan"
-        description="Membedakan rute tercepat bebas hambatan (hijau utuh) dan jalur terdampak laporan Verified (merah titik-titik)."
+        eyebrow="GeoRoute · Multi-Alternatif + Analisis Elevasi DEM"
+        title="Perbandingan Rute Distribusi Bantuan & Evakuasi"
+        description="Membandingkan hingga 3 rute sekaligus berdasarkan waktu tempuh, warning otomatis bahaya MAGMA, kemiringan lereng DEM, dan kerusakan terkonfirmasi."
         action={
           <div className="flex flex-wrap items-center gap-3 rounded-md border border-white/20 bg-[#173B75] px-3 py-1.5 text-[11px] text-white">
             <span className="inline-flex items-center gap-1.5 font-semibold">
               <span className="inline-block h-1.5 w-4 rounded bg-emerald-400" />
-              Tercepat
+              Direkomendasikan
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block w-4 border-t-2 border-dashed border-blue-200" />
@@ -196,22 +202,13 @@ function GeoRouteContent() {
             </span>
             <span className="inline-flex items-center gap-1.5 font-semibold">
               <span className="inline-block w-4 border-t-2 border-dotted border-red-400" />
-              Rusak
+              Kerusakan
             </span>
           </div>
         }
       />
 
       <AttributionBanner attribution={attribution} compact />
-
-      {feed?.failedFeeds && feed.failedFeeds.length > 0 && (
-        <div
-          role="status"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
-        >
-          Sebagian feed MAGMA gagal dimuat ({feed.failedFeeds.join(", ")}).
-        </div>
-      )}
 
       <div className="grid gap-3 lg:grid-cols-12">
         <form
@@ -247,8 +244,8 @@ function GeoRouteContent() {
               onChange={(e) => setMissionType(e.target.value as EmergencyMissionType)}
               className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-[#101D35]"
             >
-              <option value="evacuation">Evakuasi Warga ke Titik Aman / RS</option>
               <option value="logistics_delivery">Distribusi Bahan Bantuan &amp; Logistik</option>
+              <option value="evacuation">Evakuasi Warga ke Titik Aman / RS</option>
               <option value="medical_ambulance">Akses Ambulans &amp; Medis Darurat</option>
             </select>
           </div>
@@ -331,8 +328,8 @@ function GeoRouteContent() {
               className="mt-0.5"
             />
             <span>
-              Hindari otomatis penutupan berstatus <strong>Verified</strong> (laporan{" "}
-              <em>Pending</em> tetap dicatat sebagai peringatan).
+              Hindari otomatis kerusakan terkonfirmasi (<strong>Verified</strong>). Warning otomatis
+              MAGMA &amp; DEM tetap ditampilkan langsung tanpa menunggu validasi manual.
             </span>
           </label>
 
@@ -347,7 +344,7 @@ function GeoRouteContent() {
             disabled={loading}
             className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#2563EB] text-xs font-semibold text-white transition hover:bg-[#1D4ED8] disabled:opacity-60"
           >
-            {loading ? "Menghitung Rute..." : "Analisis & Bandingkan Rute"}
+            {loading ? "Menganalisis Rute & DEM..." : "Bandingkan 3 Alternatif Rute"}
           </button>
         </form>
 
@@ -368,84 +365,133 @@ function GeoRouteContent() {
               selectedOrigin={{ lat: originLat, lng: originLng }}
               selectedDestination={{ lat: destLat, lng: destLng }}
               onMapClick={handleMapClick}
-              heightClass="h-[440px]"
+              heightClass="h-[430px]"
               showRouteLegend
             />
           </div>
         </div>
       </div>
 
+      {/* Perbandingan 3 Rute Sekaligus */}
       {loading && !plan && <RouteResultsSkeleton />}
       {plan && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-[#101D35]">
-              Hasil Perbandingan Rute ({plan.routes.length} Koridor)
+              Perbandingan Alternatif Rute ({plan.routes.length} Pilihan)
             </h2>
             <span className="font-mono text-[11px] text-slate-600">
-              Verified dievaluasi: <strong>{plan.verifiedClosuresConsidered}</strong> · Pending
-              dicatat: <strong>{plan.unverifiedReportsNoted}</strong>
+              Kerusakan Verified dievaluasi: <strong>{plan.verifiedClosuresConsidered}</strong> ·
+              Laporan Pending dicatat: <strong>{plan.unverifiedReportsNoted}</strong>
             </span>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 xl:grid-cols-3">
             {plan.routes.map((rt) => {
               const theme = getRouteCardTheme(rt.routeStatus);
+              const impact = rt.impactLevel ?? "rendah";
               return (
-                <div key={rt.id} className={`rounded-xl p-4 ${theme.cardClass}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold tracking-wide ${theme.badgeClass}`}
-                    >
-                      {theme.badgeText}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className={`inline-block ${theme.lineSampleClass}`} />
-                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] text-slate-600">
-                        {rt.provider}
+                <article key={rt.id} className={`flex flex-col justify-between rounded-xl p-4 ${theme.cardClass}`}>
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold tracking-wide ${theme.badgeClass}`}
+                      >
+                        {theme.badgeText}
+                      </span>
+                      <span
+                        className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${getImpactBadge(impact)}`}
+                      >
+                        Dampak: {impact}
                       </span>
                     </div>
-                  </div>
 
-                  <h3 className="mt-2.5 text-sm font-bold text-[#101D35]">{rt.label}</h3>
+                    <h3 className="mt-2.5 text-sm font-bold text-[#101D35]">{rt.label}</h3>
 
-                  <div
-                    className={`mt-1 flex gap-4 font-mono text-xs font-bold tabular-nums ${theme.metricClass}`}
-                  >
-                    <span>Jarak: {rt.distanceKm} km</span>
-                    <span>Estimasi: ~{rt.durationMin} menit</span>
-                  </div>
+                    <div
+                      className={`mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs font-bold tabular-nums ${theme.metricClass}`}
+                    >
+                      <span>{rt.distanceKm} km</span>
+                      <span>~{rt.durationMin} menit</span>
+                      <span className="font-normal text-slate-600">
+                        Warning otomatis: <strong>{rt.autoWarningCount ?? 0}</strong>
+                      </span>
+                    </div>
 
-                  <p className="mt-1.5 text-xs leading-5 text-slate-700">{rt.advisorySummary}</p>
-
-                  {rt.warnings.length > 0 ? (
-                    <div className="mt-2.5 space-y-1.5">
-                      {rt.warnings.map((w, idx) => (
-                        <div
-                          key={`${w.refId}-${idx}`}
-                          className={`rounded-md px-3 py-2 text-[11px] ${
-                            w.severity === "critical"
-                              ? "border border-red-200 bg-red-100/70 text-red-950"
-                              : "border border-amber-200 bg-amber-50 text-amber-950"
-                          }`}
-                        >
-                          <div className="font-bold">{w.title}</div>
-                          <div className="mt-0.5">{w.explanation}</div>
+                    {/* Profil DEM */}
+                    {rt.terrainProfile?.available && (
+                      <div className="mt-2.5 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-700">
+                        <div className="flex items-center justify-between font-mono text-[10px] text-slate-500">
+                          <span>PROFIL ELEVASI DEM</span>
+                          <span>{rt.terrainProfile.source}</span>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="mt-2.5 rounded-md border border-emerald-200 bg-emerald-100/60 px-3 py-2 text-[11px] font-medium text-emerald-900">
-                      Bebas dari perpotongan penutupan jalan Verified saat kalkulasi.
-                    </div>
-                  )}
-                </div>
+                        <p className="mt-1 font-mono text-[11px] font-semibold text-[#101D35]">
+                          {rt.terrainProfile.minElevationM}-{rt.terrainProfile.maxElevationM} mdpl ·
+                          Maks lereng {rt.terrainProfile.maxSlopePct}% ({rt.terrainProfile.steepSegmentCount} segmen curam)
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Jenis Potensi Bahaya */}
+                    {rt.detectedHazardTypes && rt.detectedHazardTypes.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {rt.detectedHazardTypes.map((type) => (
+                          <span
+                            key={type}
+                            className="rounded bg-[#EEF4FC] px-2 py-0.5 text-[10px] font-medium text-[#173B75]"
+                          >
+                            {type}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Alasan Rekomendasi */}
+                    <p className="mt-2.5 text-xs leading-5 text-slate-700">
+                      <strong className="text-[#101D35]">Alasan:</strong>{" "}
+                      {rt.recommendationReason || rt.advisorySummary}
+                    </p>
+
+                    {/* Daftar Warning Terpisah: Kerusakan Terkonfirmasi vs Warning Otomatis */}
+                    {rt.warnings.length > 0 ? (
+                      <div className="mt-2.5 space-y-1.5">
+                        {rt.warnings.slice(0, 3).map((w, idx) => (
+                          <div
+                            key={`${w.refId}-${idx}`}
+                            className={`rounded-md px-2.5 py-1.5 text-[11px] ${
+                              w.sourceType === "verified_closure"
+                                ? "border border-red-200 bg-red-100/70 text-red-950"
+                                : "border border-amber-200 bg-amber-50 text-amber-950"
+                            }`}
+                          >
+                            <div className="font-bold">
+                              {w.sourceType === "verified_closure"
+                                ? "[Kerusakan Terkonfirmasi] "
+                                : "[Warning Otomatis] "}
+                              {w.title}
+                            </div>
+                            <div className="mt-0.5 text-[10px] leading-4">{w.explanation}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="mt-2.5 rounded-md border border-emerald-200 bg-emerald-100/60 px-2.5 py-1.5 text-[11px] font-medium text-emerald-900">
+                        Tidak terdeteksi penutupan Verified maupun lereng sangat curam.
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-2 font-mono text-[10px] text-slate-500">
+                    <span>{rt.provider}</span>
+                    <span>Kerusakan Verified: {rt.confirmedDamageCount ?? 0}</span>
+                  </div>
+                </article>
               );
             })}
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] text-slate-600">
-            <strong className="text-[#101D35]">Batasan Operasional:</strong>{" "}
+            <strong className="text-[#101D35]">Catatan &amp; Batasan:</strong>{" "}
             {plan.limitations.join(" · ")}
           </div>
         </div>
