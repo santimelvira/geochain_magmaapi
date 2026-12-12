@@ -2,17 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  Building2,
-  Crosshair,
-  ShieldAlert,
-} from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
 import { MapLegend } from "@/components/map/MapLegend";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/DataState";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { SectionHeader } from "@/components/shared/SectionHeader";
 import { MapSkeleton, Skeleton } from "@/components/shared/Skeletons";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
 import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
@@ -32,17 +25,17 @@ import type {
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
   loading: () => (
-    <MapSkeleton className="h-[58vh] min-h-[420px] max-h-[760px]" label="Memuat peta OpenStreetMap" />
+    <MapSkeleton className="h-[540px]" label="Memuat peta OpenStreetMap" />
   ),
 });
 
 const HAZARD_OPTIONS: { value: HazardCategory | "all"; label: string }[] = [
-  { value: "all", label: "Semua bencana geologi" },
+  { value: "all", label: "Semua bencana" },
   { value: "volcano", label: "Gunung api" },
-  { value: "eruption", label: "Letusan" },
+  { value: "eruption", label: "Letusan VEN" },
   { value: "earthquake", label: "Gempa bumi" },
   { value: "tsunami", label: "Potensi tsunami" },
-  { value: "ground_movement", label: "Gerakan tanah / longsor" },
+  { value: "ground_movement", label: "Gerakan tanah" },
 ];
 
 const FACILITY_OPTIONS: { value: FacilityCategory | "all"; label: string }[] = [
@@ -67,7 +60,7 @@ const REPORT_CATEGORY_OPTIONS: { value: RoadReportCategory | "all"; label: strin
 ];
 
 const REPORT_STATUS_OPTIONS: { value: VerificationStatus | "all"; label: string }[] = [
-  { value: "all", label: "Semua status laporan" },
+  { value: "all", label: "Semua status" },
   { value: "Pending", label: "Pending" },
   { value: "Needs Confirmation", label: "Needs Confirmation" },
   { value: "Verified", label: "Verified" },
@@ -236,26 +229,24 @@ export default function MapPage() {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
-        eyebrow="Overview · GIS"
-        title="Disaster Map"
-        description="Peta interaktif kejadian geologi, fasilitas publik, dan laporan kondisi jalan. Klik lokasi untuk melihat informasi KRB yang tersedia dari MAGMA."
+        eyebrow="GIS · WGS84 (EPSG:4326)"
+        title="Peta Bencana Multi-Bahaya & Cek KRB"
+        description="Klik titik mana pun pada peta untuk memeriksa status Kawasan Rawan Bencana (KRB) resmi PVMBG."
         action={
-          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-            Area studi
-            <select
-              value={studyAreaId}
-              onChange={(event) => setStudyAreaId(event.target.value)}
-              className="min-h-10 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-            >
-              {STUDY_AREA_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <select
+            aria-label="Pilih area studi"
+            value={studyAreaId}
+            onChange={(event) => setStudyAreaId(event.target.value)}
+            className="h-9 rounded-md border border-white/20 bg-[#173B75] px-3 text-xs font-semibold text-white focus:border-blue-300 focus:outline-none"
+          >
+            {STUDY_AREA_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id} className="bg-[#101D35] text-white">
+                {preset.name}
+              </option>
+            ))}
+          </select>
         }
       />
 
@@ -264,9 +255,9 @@ export default function MapPage() {
       {feed?.failedFeeds && feed.failedFeeds.length > 0 && (
         <div
           role="status"
-          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
         >
-          Sebagian data MAGMA gagal dimuat. Daftar kejadian mungkin tidak lengkap.
+          Sebagian feed MAGMA gagal dimuat ({feed.failedFeeds.join(", ")}).
         </div>
       )}
 
@@ -274,9 +265,9 @@ export default function MapPage() {
         <ErrorState key={error.source} title={`Data ${error.source} tidak tersedia`} description={error.message} />
       ))}
 
-      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-3">
-          <div className="relative h-[58vh] min-h-[420px] max-h-[760px] overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm sm:h-[640px]">
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_330px]">
+        <div className="min-w-0 space-y-2">
+          <div className="relative h-[540px] overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
             <GeoChainMap
               center={activePreset.center}
               zoom={activePreset.zoom}
@@ -288,40 +279,38 @@ export default function MapPage() {
               showRouteLegend={false}
             />
             {(coreLoading || osmLoading) && (
-              <div role="status" aria-label="Memuat layer peta" className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2 rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-sm">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-3 w-20" />
+              <div
+                role="status"
+                aria-label="Memuat layer peta"
+                className="pointer-events-none absolute left-3 top-3 z-20 rounded border border-slate-200 bg-white/95 px-2.5 py-1 font-mono text-[10px] font-medium text-[#101D35] shadow-sm"
+              >
+                Memuat lapisan peta...
               </div>
             )}
             {!coreLoading && !osmLoading && !feed && !osm && reports === null && (
               <div className="absolute inset-x-4 top-16 z-20">
                 <EmptyState
                   title="Data peta belum tersedia"
-                  description="Basemap tetap dapat digunakan, tetapi layer data GEOCHAIN belum berhasil dimuat."
+                  description="Basemap tetap aktif, namun layer data GEOCHAIN belum berhasil dimuat."
                 />
               </div>
             )}
           </div>
-          <p className="text-[11px] leading-5 text-slate-500">
-            Basemap © OpenStreetMap contributors. Marker kejadian dan paparan tidak menunjukkan
-            kerusakan jalan secara otomatis.
+          <p className="text-[11px] text-slate-500">
+            Basemap © OpenStreetMap contributors. Kedekatan marker tidak membuktikan kerusakan fisik jalan.
           </p>
         </div>
 
-        <aside className="space-y-4">
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <SectionHeader
-              title="Layer peta"
-              description="Aktifkan jenis informasi yang ingin ditampilkan."
-            />
-            <div className="mt-3 space-y-2.5">
+        <aside className="space-y-3">
+          <section className="rounded-xl border border-slate-200 bg-white p-3.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#101D35]">Layer Peta</h2>
+            <div className="mt-2.5 space-y-1.5">
               <LayerToggle
                 label="Kejadian geologi"
                 count={feed ? allHazards.length : undefined}
                 loading={coreLoading}
                 checked={showHazards}
                 onChange={setShowHazards}
-                icon={AlertTriangle}
               />
               <LayerToggle
                 label="Fasilitas publik"
@@ -329,7 +318,6 @@ export default function MapPage() {
                 loading={osmLoading}
                 checked={showFacilities}
                 onChange={setShowFacilities}
-                icon={Building2}
               />
               <LayerToggle
                 label="Laporan kondisi jalan"
@@ -337,42 +325,29 @@ export default function MapPage() {
                 loading={coreLoading}
                 checked={showReports}
                 onChange={setShowReports}
-                icon={ShieldAlert}
               />
-              <div className="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5 opacity-75">
-                <input id="layer-roads" type="checkbox" disabled className="mt-0.5 h-4 w-4" />
-                <label htmlFor="layer-roads" className="min-w-0 text-xs text-slate-600">
-                  <span className="block font-medium">Jaringan jalan</span>
-                  <span className="mt-0.5 block text-[10px] leading-4">
-                    Belum tersedia pada kontrak endpoint peta saat ini.
-                  </span>
-                </label>
-                <span className="ml-auto shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600">
-                  Planned
-                </span>
-              </div>
             </div>
             {osm && (
-              <p className="mt-3 border-t border-slate-100 pt-2 text-[11px] leading-4 text-slate-500">
-                Sumber fasilitas: <strong>{osm.source}</strong>
-                {osm.isFallback && <span className="text-amber-800"> · fallback lokal</span>}
+              <p className="mt-2.5 border-t border-slate-100 pt-2 text-[10px] text-slate-500">
+                Sumber fasilitas: <strong className="text-slate-700">{osm.source}</strong>
+                {osm.isFallback && <span className="text-amber-700"> (fallback lokal)</span>}
               </p>
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <SectionHeader title="Filter data" description="Filter hanya memengaruhi marker yang ditampilkan." />
-            <div className="mt-3 space-y-3">
+          <section className="rounded-xl border border-slate-200 bg-white p-3.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#101D35]">Filter Marker</h2>
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
               <FilterSelect
                 id="filter-hazards"
-                label="Jenis bencana"
+                label="Bencana"
                 value={hazardFilter}
                 onChange={(value) => setHazardFilter(value as HazardCategory | "all")}
                 options={HAZARD_OPTIONS}
               />
               <FilterSelect
                 id="filter-facilities"
-                label="Kategori fasilitas"
+                label="Fasilitas"
                 value={facilityFilter}
                 onChange={(value) => setFacilityFilter(value as FacilityCategory | "all")}
                 options={FACILITY_OPTIONS}
@@ -394,75 +369,62 @@ export default function MapPage() {
             </div>
           </section>
 
-          <MapLegend />
-
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <SectionHeader
-              title="Pemeriksaan lokasi"
-              description="Pilih titik di peta untuk meminta konteks KRB resmi."
-            />
+          <section className="rounded-xl border border-slate-200 bg-white p-3.5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#101D35]">
+              Cek KRB Resmi PVMBG
+            </h2>
             {!clickedCoord ? (
-              <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-600">
-                <Crosshair aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-                Klik lokasi pada peta untuk memeriksa informasi geografis yang disediakan MAGMA.
+              <p className="mt-2 text-xs text-slate-600">
+                Klik titik pada peta untuk mengecek zona KRB gunung api, gempa, tsunami, dan longsor.
               </p>
             ) : (
-              <div className="mt-3 space-y-3">
-                <p className="rounded-md bg-slate-50 px-2.5 py-2 font-mono text-[11px] text-slate-700">
+              <div className="mt-2.5 space-y-2 text-xs">
+                <p className="rounded bg-[#EEF4FC] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#173B75]">
                   {clickedCoord.lat.toFixed(5)}, {clickedCoord.lng.toFixed(5)}
                 </p>
-                {krbLoading && <LoadingState title="Memeriksa lokasi" description="Meminta data dari MAGMA." />}
-                {krbError && <ErrorState title="Pemeriksaan lokasi gagal" description={krbError} />}
+                {krbLoading && <LoadingState title="Memeriksa lokasi" description="Meminta data KRB MAGMA." />}
+                {krbError && <ErrorState title="Pemeriksaan gagal" description={krbError} />}
                 {krbData && (
-                  <div className="space-y-2 text-xs text-slate-700">
-                    <p>
-                      <span className="text-slate-500">Wilayah:</span>{" "}
-                      <strong>{krbData.kab_kota || "Tidak tersedia"}, {krbData.provinsi || "Tidak tersedia"}</strong>
-                    </p>
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="font-semibold text-slate-900">KRB gunung api</p>
-                      <p className="mt-1">
+                  <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 px-3 text-[11px] text-slate-700">
+                    <div className="py-2">
+                      <span className="text-slate-500">Wilayah: </span>
+                      <strong className="text-[#101D35]">
+                        {krbData.kab_kota || "-"}, {krbData.provinsi || "-"}
+                      </strong>
+                    </div>
+                    <div className="py-2">
+                      <p className="font-semibold text-[#101D35]">KRB Gunung Api</p>
+                      <p>
                         {krbData.volcano
-                          ? `${krbData.volcano.namobj ?? "Informasi tersedia"}${krbData.volcano.remark ? ` — ${krbData.volcano.remark}` : ""}`
-                          : "Tidak berada di zona KRB gunung api."}
-                      </p>
-                      {krbData.volcano_advisory?.remark && (
-                        <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
-                          Overlay provisi (bukan level KRB): {krbData.volcano_advisory.remark}
-                        </p>
-                      )}
-                    </div>
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="font-semibold text-slate-900">Gerakan tanah / tanah longsor</p>
-                      <p className="mt-1">
-                        {krbData.ground_movement?.unsur ?? "Informasi tidak tersedia"}
+                          ? `${krbData.volcano.namobj ?? "Zona KRB"}${krbData.volcano.remark ? `: ${krbData.volcano.remark}` : ""}`
+                          : "Di luar zona KRB gunung api."}
                       </p>
                     </div>
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="font-semibold text-slate-900">KRB gempa bumi</p>
-                      <p className="mt-1">
-                        {krbData.earthquake?.kelas ?? "Informasi tidak tersedia"}
-                      </p>
+                    <div className="py-2">
+                      <p className="font-semibold text-[#101D35]">Gerakan Tanah</p>
+                      <p>{krbData.ground_movement?.unsur ?? "Tidak tersedia"}</p>
                     </div>
-                    <div className="rounded-lg border border-slate-200 p-3">
-                      <p className="font-semibold text-slate-900">KRB tsunami</p>
-                      <p className="mt-1">
+                    <div className="py-2">
+                      <p className="font-semibold text-[#101D35]">KRB Gempa Bumi</p>
+                      <p>{krbData.earthquake?.kelas ?? "Tidak tersedia"}</p>
+                    </div>
+                    <div className="py-2">
+                      <p className="font-semibold text-[#101D35]">KRB Tsunami</p>
+                      <p>
                         {krbData.tsunami
                           ? `${krbData.tsunami.unsur ?? "Zona KRB Tsunami"}${
-                              krbData.tsunami.keterangan ? ` — ${krbData.tsunami.keterangan}` : ""
+                              krbData.tsunami.keterangan ? `: ${krbData.tsunami.keterangan}` : ""
                             }`
-                          : "Tidak berada di zona KRB tsunami yang terpetakan."}
+                          : "Di luar zona KRB tsunami."}
                       </p>
                     </div>
-                    <p className="flex items-start gap-1.5 text-[11px] leading-4 text-amber-800">
-                      <AlertTriangle aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      Informasi bahaya geografis bukan bukti kondisi kerusakan jalan.
-                    </p>
                   </div>
                 )}
               </div>
             )}
           </section>
+
+          <MapLegend />
         </aside>
       </div>
     </div>
@@ -475,30 +437,30 @@ interface LayerToggleProps {
   loading?: boolean;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  icon: typeof AlertTriangle;
 }
 
-function LayerToggle({ label, count, loading = false, checked, onChange, icon: Icon }: LayerToggleProps) {
+function LayerToggle({ label, count, loading = false, checked, onChange }: LayerToggleProps) {
   const id = `layer-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2.5">
+    <div className="flex items-center gap-2 rounded-md border border-slate-200/80 px-2.5 py-2">
       <input
         id={id}
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+        className="h-3.5 w-3.5 rounded border-slate-300 text-[#2563EB]"
       />
-      <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" />
-      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer text-xs font-medium text-slate-700">
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer text-xs font-medium text-[#101D35]">
         {label}
       </label>
       {loading ? (
-        <Skeleton className="h-4 w-8 rounded-full" />
-      ) : count !== undefined && (
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-600">
-          {count}
-        </span>
+        <Skeleton className="h-4 w-7 rounded" />
+      ) : (
+        count !== undefined && (
+          <span className="rounded bg-[#EEF4FC] px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#173B75]">
+            {count}
+          </span>
+        )
       )}
     </div>
   );
@@ -509,29 +471,27 @@ interface FilterOption<T extends string> {
   label: string;
 }
 
-interface FilterSelectProps<T extends string> {
-  id: string;
-  label: string;
-  value: T;
-  onChange: (value: string) => void;
-  options: FilterOption<T>[];
-}
-
 function FilterSelect<T extends string>({
   id,
   label,
   value,
   onChange,
   options,
-}: FilterSelectProps<T>) {
+}: {
+  id: string;
+  label: string;
+  value: T;
+  onChange: (value: string) => void;
+  options: FilterOption<T>[];
+}) {
   return (
-    <label htmlFor={id} className="block text-xs font-medium text-slate-700">
+    <label htmlFor={id} className="block text-[11px] font-semibold text-slate-600">
       {label}
       <select
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1.5 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+        className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-[#101D35] focus:border-[#2563EB] focus:outline-none"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

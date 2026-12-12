@@ -1,5 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  dbDeleteCache,
+  dbReadCache,
+  dbWriteCache,
+  isDatabaseConfigured,
+} from "../db/postgres";
 
 export interface CachedRecord<T> {
   value: T;
@@ -91,5 +97,75 @@ export function deleteCache(key: string): void {
     }
   } catch {
     // Ignore on read-only filesystem
+  }
+}
+
+export async function readCacheAsync<T>(key: string): Promise<{
+  record: CachedRecord<T> | null;
+  isExpired: boolean;
+}> {
+  const mem = memCache.get(key) as CachedRecord<T> | undefined;
+  if (mem) {
+    const isExpired = Date.now() >= new Date(mem.expiresAt).getTime();
+    if (!isExpired) {
+      return { record: mem, isExpired: false };
+    }
+  }
+
+  if (isDatabaseConfigured()) {
+    try {
+      const dbRec = await dbReadCache<T>(key);
+      if (dbRec) {
+        memCache.set(key, dbRec);
+        const isExpired = Date.now() >= new Date(dbRec.expiresAt).getTime();
+        return { record: dbRec, isExpired };
+      }
+    } catch (err) {
+      console.warn(
+        `[geochain-backend] Gagal membaca cache PostgreSQL (${key}): ${
+          err instanceof Error ? err.message : "unknown error"
+        }`
+      );
+    }
+  }
+
+  return readCache<T>(key);
+}
+
+export async function writeCacheAsync<T>(
+  key: string,
+  value: T,
+  ttlSeconds: number
+): Promise<CachedRecord<T>> {
+  const record = writeCache(key, value, ttlSeconds);
+
+  if (isDatabaseConfigured()) {
+    try {
+      await dbWriteCache(key, record);
+    } catch (err) {
+      console.warn(
+        `[geochain-backend] Gagal menulis cache PostgreSQL (${key}): ${
+          err instanceof Error ? err.message : "unknown error"
+        }`
+      );
+    }
+  }
+
+  return record;
+}
+
+export async function deleteCacheAsync(key: string): Promise<void> {
+  deleteCache(key);
+
+  if (isDatabaseConfigured()) {
+    try {
+      await dbDeleteCache(key);
+    } catch (err) {
+      console.warn(
+        `[geochain-backend] Gagal menghapus cache PostgreSQL (${key}): ${
+          err instanceof Error ? err.message : "unknown error"
+        }`
+      );
+    }
   }
 }

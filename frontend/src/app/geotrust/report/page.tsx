@@ -3,16 +3,6 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  HelpCircle,
-  Lock,
-  MapPin,
-  RotateCcw,
-  Send,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
 import { EmptyState, ErrorState } from "@/components/shared/DataState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { MapSkeleton, Skeleton, TableSkeleton } from "@/components/shared/Skeletons";
@@ -29,7 +19,7 @@ import type {
 
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
-  loading: () => <MapSkeleton className="h-[220px]" label="Memuat pemilih titik peta" />,
+  loading: () => <MapSkeleton className="h-[200px]" label="Memuat pemilih titik peta" />,
 });
 
 type FilterTab = "all" | "new_pending" | "verified" | "archived";
@@ -39,8 +29,10 @@ function formatReportTime(iso: string): string {
   if (Number.isNaN(d.getTime())) return iso;
   return (
     new Intl.DateTimeFormat("id-ID", {
-      dateStyle: "medium",
-      timeStyle: "short",
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
       timeZone: "Asia/Jakarta",
     }).format(d) + " WIB"
   );
@@ -154,7 +146,7 @@ export default function GeoTrustUnifiedPage() {
       } else {
         setMessage({
           type: "ok",
-          text: `Laporan baru tersimpan (${json.data.status}) dan belum dianggap penutupan resmi sampai diverifikasi.`,
+          text: `Laporan tersimpan (${json.data.status}). Belum memicu pengalihan rute sebelum diverifikasi.`,
         });
         setRoadName("");
         setDescription("");
@@ -187,7 +179,7 @@ export default function GeoTrustUnifiedPage() {
       } else {
         setReviewFeedback({
           type: "ok",
-          text: `Status laporan ${reportId} berhasil diperbarui menjadi "${toStatus}".`,
+          text: `Status laporan ${reportId} diperbarui menjadi "${toStatus}".`,
         });
         setReviewNotes((prev) => ({ ...prev, [reportId]: "" }));
         await loadReports();
@@ -213,22 +205,16 @@ export default function GeoTrustUnifiedPage() {
   const canVerify = user?.role === "verifier";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
-        eyebrow="Emergency Operations · GeoTrust"
-        title="GeoTrust Reports & Pemeriksaan Akses Jalan"
-        description="Pusat pencatatan dan verifikasi kondisi jalan dari petugas lapangan. Hanya laporan berstatus Verified yang menjadi dasar penghindaran rute otomatis pada GeoRoute."
+        eyebrow="GeoTrust · Verifikasi Akses Jalan"
+        title="Laporan & Pemeriksaan Kondisi Jalan"
+        description="Catat hambatan jalan lapangan dan verifikasi statusnya sebelum aktif sebagai penghindaran rute GeoRoute."
       />
 
       {sessionLoading ? (
-        <div
-          role="status"
-          aria-label="Memeriksa sesi petugas"
-          aria-busy="true"
-          className="rounded-xl border border-slate-200 bg-white px-4 py-3"
-        >
-          <span className="sr-only">Memeriksa sesi petugas</span>
-          <Skeleton className="h-4 w-2/3" />
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+          <Skeleton className="h-4 w-1/2" />
         </div>
       ) : sessionError ? (
         <ErrorState
@@ -237,45 +223,41 @@ export default function GeoTrustUnifiedPage() {
           onRetry={() => void loadSession()}
         />
       ) : user ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
-          <span className="inline-flex items-center gap-2 font-medium">
-            <ShieldCheck className="h-4 w-4 text-emerald-700" />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-[#EEF4FC] px-3.5 py-2 text-xs text-[#101D35]">
+          <span>
             Sesi aktif: <strong>{user.name}</strong> ({user.agency}) · Peran:{" "}
-            <strong className="uppercase">
-              {canVerify ? "Verifikator Pusdalops (Dapat Memverifikasi)" : "Petugas Lapangan"}
+            <strong className="font-mono uppercase text-[#173B75]">
+              {canVerify ? "Verifikator Pusdalops" : "Petugas Lapangan"}
             </strong>
           </span>
           {!canVerify && (
-            <Link href="/login?next=/geotrust" className="font-semibold text-emerald-800 underline">
-              Ganti ke Akun Verifikator →
+            <Link href="/login?next=/geotrust" className="font-semibold text-[#2563EB] hover:underline">
+              Ganti ke Akun Verifikator
             </Link>
           )}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-          <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 shrink-0 text-amber-700" />
-            <span>
-              Masuk sebagai <strong>Petugas</strong> untuk mengirim laporan baru, atau sebagai{" "}
-              <strong>Verifikator Pusdalops</strong> untuk memverifikasi status penutupan jalan.
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-950">
+          <span>
+            Masuk sebagai <strong>Petugas</strong> untuk melapor, atau{" "}
+            <strong>Verifikator Pusdalops</strong> untuk mengubah status.
+          </span>
           <Link
             href="/login?next=/geotrust"
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 font-semibold text-white hover:bg-slate-800"
+            className="rounded-md bg-[#101D35] px-3 py-1 font-semibold text-white hover:bg-[#1C3258]"
           >
-            Login Petugas / Verifikator →
+            Login Petugas
           </Link>
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-3 lg:grid-cols-12">
         <form
           onSubmit={handleSubmit}
-          className="space-y-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5"
+          className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 lg:col-span-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-900">Formulir Laporan Kondisi Jalan</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <h2 className="text-sm font-bold text-[#101D35]">Form Laporan Jalan</h2>
             <div className="flex flex-wrap gap-1">
               {STUDY_AREA_PRESETS.map((p) => (
                 <button
@@ -285,7 +267,7 @@ export default function GeoTrustUnifiedPage() {
                     setLat(p.center.lat);
                     setLng(p.center.lng);
                   }}
-                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100"
+                  className="rounded border border-slate-200 bg-[#F8FAFD] px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-[#EEF4FC]"
                 >
                   {p.name.split(" ")[1]}
                 </button>
@@ -294,28 +276,25 @@ export default function GeoTrustUnifiedPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Titik Lokasi pada Peta (Klik Peta)
-            </label>
-            <div className="mt-1.5">
+            <div className="overflow-hidden rounded-lg border border-slate-200">
               <GeoChainMap
                 center={{ lat, lng }}
                 zoom={12}
                 reports={reports}
                 selectedOrigin={{ lat, lng }}
                 onMapClick={handlePickCoord}
-                heightClass="h-[220px]"
+                heightClass="h-[200px]"
                 showRouteLegend={false}
               />
             </div>
-            <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
-              <MapPin className="h-3 w-3" /> Koordinat: <code>{lat}</code>, <code>{lng}</code>
+            <p className="mt-1 font-mono text-[10px] text-slate-500">
+              Klik peta untuk koordinat: {lat.toFixed(5)}, {lng.toFixed(5)}
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Nama Jalan atau Lokasi
+            <label className="block text-[11px] font-semibold text-slate-700">
+              Nama Jalan / Lokasi
             </label>
             <input
               type="text"
@@ -323,20 +302,18 @@ export default function GeoTrustUnifiedPage() {
               minLength={3}
               value={roadName}
               onChange={(e) => setRoadName(e.target.value)}
-              placeholder="Contoh: Jl. Raya Pakem – Cangkringan KM 19"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              placeholder="Contoh: Jl. Raya Pakem - Cangkringan KM 19"
+              className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-xs"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Kategori Kondisi Jalan
-              </label>
+              <label className="block text-[11px] font-semibold text-slate-700">Kategori</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as RoadReportCategory)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
               >
                 {Object.entries(ROAD_CATEGORY_LABELS).map(([k, label]) => (
                   <option key={k} value={k}>
@@ -346,26 +323,24 @@ export default function GeoTrustUnifiedPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Tingkat Keparahan
-              </label>
+              <label className="block text-[11px] font-semibold text-slate-700">Keparahan</label>
               <select
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value as RoadReportSeverity)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
               >
                 <option value="low">Rendah</option>
-                <option value="medium">Sedang (Akses Terbatas)</option>
-                <option value="high">Tinggi (Rusak / Sulit Dilalui)</option>
+                <option value="medium">Sedang (Terbatas)</option>
+                <option value="high">Tinggi (Sulit Dilalui)</option>
                 <option value="critical">Kritis (Tertutup Total)</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Radius Hambatan (meter)
+              <label className="block text-[11px] font-semibold text-slate-700">
+                Radius (meter)
               </label>
               <input
                 type="number"
@@ -373,12 +348,12 @@ export default function GeoTrustUnifiedPage() {
                 max={5000}
                 value={affectedRadiusM}
                 onChange={(e) => setAffectedRadiusM(Number(e.target.value))}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 font-mono text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Masa Berlaku (jam)
+              <label className="block text-[11px] font-semibold text-slate-700">
+                Berlaku (jam)
               </label>
               <input
                 type="number"
@@ -386,29 +361,29 @@ export default function GeoTrustUnifiedPage() {
                 max={72}
                 value={validHours}
                 onChange={(e) => setValidHours(Number(e.target.value))}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 font-mono text-xs"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Deskripsi Kondisi Jalan
+            <label className="block text-[11px] font-semibold text-slate-700">
+              Deskripsi Lapangan
             </label>
             <textarea
               required
               minLength={10}
-              rows={3}
+              rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Jelaskan kondisi jalan, hambatan akses armada evakuasi/logistik, dan patokan lapangan..."
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              placeholder="Jelaskan kondisi jalan, hambatan armada, dan patokan lokasi..."
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-xs"
             />
           </div>
 
           {message && (
             <div
-              className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+              className={`rounded-md px-3 py-2 text-xs font-medium ${
                 message.type === "ok"
                   ? "border border-emerald-200 bg-emerald-50 text-emerald-900"
                   : "border border-red-200 bg-red-50 text-red-900"
@@ -422,44 +397,39 @@ export default function GeoTrustUnifiedPage() {
             <button
               type="submit"
               disabled={submitting || !user}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="h-9 flex-1 rounded-md bg-[#2563EB] text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" />
-              {submitting ? "Mengirim..." : "Submit Report"}
+              {submitting ? "Mengirim..." : "Kirim Laporan"}
             </button>
             <button
               type="button"
               onClick={handleResetForm}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
               Reset
             </button>
           </div>
         </form>
 
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Daftar Laporan &amp; Pemeriksaan Status ({reports.length})
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                {pendingNewCount} laporan baru/menunggu pemeriksaan · {verifiedCount} penutupan
-                terverifikasi aktif
-              </p>
-            </div>
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <h2 className="text-sm font-bold text-[#101D35]">
+              Daftar Laporan ({reports.length})
+            </h2>
+            <span className="font-mono text-[11px] text-slate-500">
+              {pendingNewCount} menunggu · {verifiedCount} verified
+            </span>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
             {(
               [
                 ["all", `Semua (${reports.length})`],
-                ["new_pending", `NEW / Perlu Diperiksa (${pendingNewCount})`],
+                ["new_pending", `Pending (${pendingNewCount})`],
                 ["verified", `Verified (${verifiedCount})`],
                 [
                   "archived",
-                  `Rejected / Expired (${
+                  `Arsip (${
                     reports.filter((r) => r.status === "Rejected" || r.status === "Expired").length
                   })`,
                 ],
@@ -469,10 +439,10 @@ export default function GeoTrustUnifiedPage() {
                 key={key}
                 type="button"
                 onClick={() => setFilter(key)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
                   filter === key
-                    ? "bg-slate-900 text-white"
-                    : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    ? "bg-[#101D35] text-white"
+                    : "border border-slate-200 bg-[#F8FAFD] text-slate-700 hover:bg-[#EEF4FC]"
                 }`}
               >
                 {label}
@@ -482,7 +452,7 @@ export default function GeoTrustUnifiedPage() {
 
           {reviewFeedback && (
             <div
-              className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+              className={`rounded-md px-3 py-2 text-xs font-medium ${
                 reviewFeedback.type === "ok"
                   ? "border border-emerald-200 bg-emerald-50 text-emerald-900"
                   : "border border-red-200 bg-red-50 text-red-900"
@@ -500,15 +470,12 @@ export default function GeoTrustUnifiedPage() {
             />
           )}
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {reportsLoading ? (
               <TableSkeleton rows={4} />
             ) : filteredReports.length === 0 ? (
               reportsError ? null : (
-                <EmptyState
-                  title="Belum ada laporan pada kategori ini"
-                  description="Laporan baru yang dikirim oleh petugas lapangan akan muncul di sini."
-                />
+                <EmptyState title="Belum ada laporan pada filter ini" />
               )
             ) : (
               filteredReports.map((rep) => {
@@ -518,126 +485,102 @@ export default function GeoTrustUnifiedPage() {
                 return (
                   <div
                     key={rep.id}
-                    className={`rounded-xl border p-4 text-xs transition ${
+                    className={`rounded-lg border p-3.5 text-xs ${
                       isNew
-                        ? "border-amber-300 bg-amber-50/40"
-                        : "border-slate-200 bg-slate-50/60"
+                        ? "border-amber-300 bg-amber-50/30"
+                        : "border-slate-200 bg-[#F8FAFD]"
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isNew && (
-                            <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-white">
-                              NEW
-                            </span>
-                          )}
-                          <span className="font-bold text-slate-900">{rep.roadName}</span>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
-                          {rep.reportedBy.name} ({rep.reportedBy.agency}) ·{" "}
-                          {ROAD_CATEGORY_LABELS[rep.category] ?? rep.category} ·{" "}
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#101D35]">{rep.roadName}</p>
+                        <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                          {rep.reportedBy.agency} · {ROAD_CATEGORY_LABELS[rep.category] ?? rep.category} ·{" "}
                           {formatReportTime(rep.reportedAt)}
                         </p>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <StatusBadge
-                          status={rep.status}
-                          label={rep.status === "Verified" ? "✕ Verified" : rep.status}
-                        />
+                        <StatusBadge status={rep.status} />
                         <button
                           type="button"
                           onClick={() => setSelectedId(isExpanded ? null : rep.id)}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                          className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                         >
-                          {isExpanded ? "Tutup" : "Detail & Periksa"}
+                          {isExpanded ? "Tutup" : "Detail"}
                         </button>
                       </div>
                     </div>
 
-                    <p className="mt-2 leading-relaxed text-slate-700">{rep.description}</p>
+                    <p className="mt-1.5 text-xs text-slate-700">{rep.description}</p>
 
                     {isExpanded && (
-                      <div className="mt-3 space-y-3 border-t border-slate-200 pt-3">
-                        <div className="grid gap-2 text-[11px] text-slate-600 sm:grid-cols-2">
+                      <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-2.5">
+                        <div className="grid gap-1.5 font-mono text-[11px] text-slate-600 sm:grid-cols-2">
                           <div>
-                            <strong>Koordinat:</strong> {rep.coordinate.lat}, {rep.coordinate.lng}
+                            Koordinat: {rep.coordinate.lat}, {rep.coordinate.lng}
                           </div>
-                          <div>
-                            <strong>Radius Hambatan:</strong> ~{rep.affectedRadiusM} meter
-                          </div>
-                          <div>
-                            <strong>Tingkat Keparahan:</strong> {rep.severity}
-                          </div>
-                          <div>
-                            <strong>Berlaku Sampai:</strong> {formatReportTime(rep.expiresAt)}
-                          </div>
+                          <div>Radius: ~{rep.affectedRadiusM} m</div>
+                          <div>Keparahan: {rep.severity}</div>
+                          <div>Berlaku s/d: {formatReportTime(rep.expiresAt)}</div>
                         </div>
 
                         {rep.magmaContext && (
-                          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600">
-                            <strong>Konteks Spasial MAGMA:</strong> {rep.magmaContext.note}
+                          <div className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600">
+                            <strong className="text-[#101D35]">Konteks MAGMA:</strong>{" "}
+                            {rep.magmaContext.note}
                           </div>
                         )}
 
-                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-                          <div className="font-bold text-slate-800">
-                            Pemeriksaan &amp; Pembaruan Status Laporan
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <input
-                              type="text"
-                              disabled={!canVerify}
-                              value={reviewNotes[rep.id] ?? ""}
-                              onChange={(e) =>
-                                setReviewNotes((prev) => ({ ...prev, [rep.id]: e.target.value }))
-                              }
-                              placeholder={
-                                canVerify
-                                  ? "Catatan pemeriksaan Pusdalops..."
-                                  : "Login sebagai Verifikator untuk mengubah status"
-                              }
-                              className="min-w-[200px] flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs disabled:bg-slate-100"
-                            />
-                            <button
-                              type="button"
-                              disabled={!canVerify}
-                              onClick={() => void handleVerifyAction(rep.id, "Needs Confirmation")}
-                              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-amber-500 disabled:opacity-45"
-                            >
-                              <HelpCircle className="h-3.5 w-3.5" />
-                              Reviewed
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!canVerify}
-                              onClick={() => void handleVerifyAction(rep.id, "Verified")}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-600 disabled:opacity-45"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Verify
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!canVerify}
-                              onClick={() => void handleVerifyAction(rep.id, "Rejected")}
-                              className="inline-flex items-center gap-1 rounded-lg bg-red-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-red-600 disabled:opacity-45"
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              Reject
-                            </button>
-                          </div>
+                        <div className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white p-2.5">
+                          <input
+                            type="text"
+                            disabled={!canVerify}
+                            value={reviewNotes[rep.id] ?? ""}
+                            onChange={(e) =>
+                              setReviewNotes((prev) => ({ ...prev, [rep.id]: e.target.value }))
+                            }
+                            placeholder={
+                              canVerify
+                                ? "Catatan verifikasi Pusdalops..."
+                                : "Login Verifikator untuk mengubah status"
+                            }
+                            className="h-8 min-w-[180px] flex-1 rounded border border-slate-300 px-2.5 text-xs disabled:bg-slate-100"
+                          />
+                          <button
+                            type="button"
+                            disabled={!canVerify}
+                            onClick={() => void handleVerifyAction(rep.id, "Needs Confirmation")}
+                            className="h-8 rounded bg-amber-600 px-2.5 text-[11px] font-semibold text-white hover:bg-amber-500 disabled:opacity-45"
+                          >
+                            Konfirmasi
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canVerify}
+                            onClick={() => void handleVerifyAction(rep.id, "Verified")}
+                            className="h-8 rounded bg-emerald-700 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-45"
+                          >
+                            Verify
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canVerify}
+                            onClick={() => void handleVerifyAction(rep.id, "Rejected")}
+                            className="h-8 rounded bg-red-700 px-2.5 text-[11px] font-semibold text-white hover:bg-red-600 disabled:opacity-45"
+                          >
+                            Tolak
+                          </button>
                         </div>
 
                         {rep.auditTrail.length > 0 && (
                           <div className="text-[11px] text-slate-500">
-                            <strong>Riwayat Pemeriksaan:</strong>
+                            <strong className="text-[#101D35]">Riwayat Audit:</strong>
                             <ul className="mt-1 space-y-0.5">
                               {rep.auditTrail.map((entry, idx) => (
                                 <li key={idx}>
                                   <code>{entry.fromStatus}</code> → <strong>{entry.toStatus}</strong>{" "}
-                                  oleh {entry.actorName} — <em>&ldquo;{entry.note}&rdquo;</em>
+                                  oleh {entry.actorName}: &ldquo;{entry.note}&rdquo;
                                 </li>
                               ))}
                             </ul>

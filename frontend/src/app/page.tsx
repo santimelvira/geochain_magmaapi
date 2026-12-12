@@ -1,522 +1,435 @@
 import Link from "next/link";
-import {
-  ArrowDown,
-  ArrowRight,
-  Building2,
-  Check,
-  Compass,
-  Flame,
-  HeartPulse,
-  Map,
-  Navigation,
-  Radio,
-  ShieldCheck,
-  UsersRound,
-} from "lucide-react";
-import { LandingSectionIndicator } from "@/components/landing/LandingSectionIndicator";
 import { LandingNavbar } from "@/components/landing/LandingNavbar";
+import { LiveHazardSnapshot } from "@/components/landing/LiveHazardSnapshot";
 
-const features = [
+const HAZARD_SCOPES = [
+  {
+    code: "Gunung Api & VEN",
+    endpoint: "/api/v2/volcano/list",
+    detail: "Status resmi Level I-IV PVMBG, laporan letusan, dan radius rekomendasi.",
+  },
+  {
+    code: "Gempa Bumi",
+    endpoint: "/api/v2/earthquake-tsunami",
+    detail: "Episenter, magnitudo, kedalaman, dan jarak ke fasilitas publik.",
+  },
+  {
+    code: "Potensi Tsunami",
+    endpoint: "/api/public/geohazard/my-location",
+    detail: "Status potensi tsunami resmi dan cek zona KRB pesisir PVMBG.",
+  },
+  {
+    code: "Gerakan Tanah",
+    endpoint: "/api/v2/ground-movement",
+    detail: "Tingkat kerentanan longsor dan koridor lereng terdampak.",
+  },
+];
+
+const OPERATIONAL_MODULES = [
   {
     number: "01",
-    icon: Map,
-    title: "Disaster Map",
-    description:
-      "Tinjau informasi kejadian dari sumber resmi bersama konteks geografis dan atribusi yang jelas.",
-    color: "text-blue-700",
-    surface: "bg-blue-50",
+    title: "Auto-Dispatch & Notifikasi Dinas",
+    description: "Deteksi wilayah terdampak dari MAGMA lalu kirim notifikasi pengerahan bantuan ke dinas terkait.",
+    points: [
+      "Pemetaan otomatis BPBD, Dinkes, Dinsos, PUPR, Basarnas",
+      "Paket bantuan spesifik sesuai jenis bencana",
+      "Pelacakan status: Terkirim, Dikonfirmasi, Berangkat, Tiba",
+    ],
   },
   {
     number: "02",
-    icon: Navigation,
-    title: "GeoRoute",
-    description:
-      "Tinjau rute dan alternatif yang tersedia, beserta peringatan akses dan dasar rekomendasinya.",
-    color: "text-indigo-700",
-    surface: "bg-indigo-50",
+    title: "GeoRoute: Rute Distribusi & Evakuasi",
+    description: "Arahkan armada bantuan dinas lewat rute tercepat sambil menghindari jalan putus terverifikasi.",
+    points: [
+      "Rute tercepat vs rute alternatif",
+      "Hindari otomatis laporan Verified",
+      "Estimasi jarak & waktu tempuh armada",
+    ],
   },
   {
     number: "03",
-    icon: ShieldCheck,
-    title: "GeoTrust",
-    description:
-      "Kelola laporan kondisi jalan dan tampilkan status verifikasinya sebelum digunakan dalam keputusan.",
-    color: "text-emerald-700",
-    surface: "bg-emerald-50",
+    title: "Peta Multi-Bahaya & Cek KRB",
+    description: "Overlay 4 bahaya geologi resmi MAGMA di peta OpenStreetMap dengan cek KRB per titik.",
+    points: [
+      "Gunung Api, Gempa, Tsunami, dan Gerakan Tanah",
+      "Lookup KRB resmi PVMBG per koordinat",
+      "Pemetaan kedekatan RS, klinik, dan shelter",
+    ],
   },
   {
     number: "04",
-    icon: Building2,
-    title: "Infrastructure Mapping",
-    description:
-      "Temukan fasilitas publik yang relevan untuk mendukung respons dan perencanaan distribusi bantuan.",
-    color: "text-violet-700",
-    surface: "bg-violet-50",
+    title: "GeoTrust: Dukungan Verifikasi Jalan",
+    description: "Lapisan pendukung agar armada dinas tidak terjebak di jalan rusak, longsor, atau tertutup abu.",
+    points: [
+      "Status Pending, Verified, Rejected, Expired",
+      "Deteksi laporan ganda radius 250 m",
+      "Riwayat audit verifikasi Pusdalops",
+    ],
   },
 ];
 
-const workflow = [
+const WORKFLOW_STEPS = [
   {
-    icon: Radio,
-    title: "Kumpulkan informasi",
-    text: "Gunakan sumber data bencana dan geografis yang tersedia, dengan sumber dan keterbatasannya.",
+    step: "01",
+    title: "Deteksi Wilayah Terdampak",
+    description: "Backend menarik feed resmi MAGMA v2 dan memetakan desa/wilayah terdampak.",
   },
   {
-    icon: Map,
-    title: "Pahami konteks wilayah",
-    text: "Lihat hubungan lokasi kejadian, jaringan jalan, fasilitas, dan laporan pada peta.",
+    step: "02",
+    title: "Notifikasi Otomatis ke Dinas",
+    description: "Sistem mengirim tiket pengerahan bantuan ke dinas terkait sesuai jenis bencana.",
   },
   {
-    icon: ShieldCheck,
-    title: "Tinjau kondisi akses",
-    text: "Catat kondisi jalan dan bedakan laporan awal dari informasi yang telah diverifikasi.",
+    step: "03",
+    title: "Cek Hambatan Akses (GeoTrust)",
+    description: "Pusdalops memverifikasi kondisi jalan agar armada tidak melewati jalur putus.",
   },
   {
-    icon: Navigation,
-    title: "Pertimbangkan rute",
-    text: "Tinjau rute yang dikembalikan layanan dan peringatan sebagai bahan pertimbangan petugas.",
+    step: "04",
+    title: "Rute Distribusi Aman (GeoRoute)",
+    description: "Armada dinas diarahkan ke lokasi terdampak melalui rute alternatif tercepat.",
   },
 ];
 
-const awarenessLayers = [
-  { icon: Map, title: "Informasi kejadian", detail: "Sumber dan waktu data" },
-  { icon: Navigation, title: "Konteks akses", detail: "Rute dan kondisi yang diketahui" },
-  { icon: ShieldCheck, title: "Status laporan", detail: "Pembedaan laporan dan verifikasi" },
-  { icon: Building2, title: "Fasilitas publik", detail: "Infrastruktur yang relevan" },
+const GOVERNANCE_RULES = [
+  "Status gunung api mengikuti publikasi resmi PVMBG tanpa modifikasi.",
+  "Hanya laporan jalan berstatus Verified yang memicu pengalihan rute.",
+  "Laporan Pending hanya tampil sebagai peringatan awal.",
+  "Kedekatan bahaya bukan bukti kerusakan fisik jalan.",
+  "Input laporan dibatasi khusus petugas dan verifikator terdaftar.",
 ];
 
-const audiences = [
+const STAKEHOLDERS = [
   {
-    icon: Building2,
-    title: "BNPB / BPBD",
-    description: "Koordinasi situasi dan akses wilayah",
+    agency: "BPBD & Pusdalops",
+    focus: "Pantau situasi, verifikasi jalan, dan koordinasi posko.",
   },
   {
-    icon: Flame,
-    title: "Fire & Rescue",
-    description: "Informasi geografis untuk tim pemadam",
+    agency: "Basarnas & Tim SAR",
+    focus: "Cek posisi bahaya dan akses menuju lokasi operasi.",
   },
   {
-    icon: Radio,
-    title: "Tim SAR",
-    description: "Konteks lokasi untuk operasi pencarian",
+    agency: "Dinas Kesehatan",
+    focus: "Pantau RS terdampak dan rute rujukan ambulans.",
   },
   {
-    icon: HeartPulse,
-    title: "Ambulans & medis",
-    description: "Pertimbangan akses menuju layanan darurat",
+    agency: "Pemadam & Penyelamatan",
+    focus: "Cek hambatan koridor sebelum pengerahan armada.",
   },
   {
-    icon: UsersRound,
-    title: "Instansi tanggap darurat",
-    description: "Kolaborasi berdasarkan informasi yang tersedia",
+    agency: "Tim Logistik",
+    focus: "Rencanakan jalur distribusi bantuan ke pengungsian.",
   },
 ];
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F5F8FC] text-slate-900">
+    <div className="min-h-screen bg-white text-[#101D35]">
       <LandingNavbar />
 
       <main>
-        <section id="hero" data-scroll-section className="landing-hero relative isolate overflow-hidden bg-gradient-to-br from-[#101D35] via-[#174783] to-[#2563EB] text-white">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-            <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,.5)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.5)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:linear-gradient(to_right,black,transparent_85%)]" />
-          </div>
-          <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.92fr_1.08fr] lg:px-8 lg:py-24">
-            <div className="relative z-10 max-w-2xl">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.13em] text-blue-100 backdrop-blur-sm">
-                <span className="h-2 w-2 rounded-full bg-emerald-300" aria-hidden="true" />
-                From Hazard Intelligence to Emergency Action
-              </div>
-              <h1 className="mt-6 text-[2.55rem] font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.8rem]">
-                See the Risk.
-                <br />
-                Understand the Impact.
-                <br />
-                <span className="text-blue-200">Plan the Response.</span>
-              </h1>
-              <p className="mt-6 max-w-xl text-base leading-7 text-blue-50/90 sm:text-lg sm:leading-8">
-                GEOCHAIN menghubungkan informasi bencana, konteks geografis, laporan kondisi
-                jalan, dan intelijen rute untuk mendukung keputusan tanggap darurat yang lebih
-                terinformasi.
+        {/* 1. HERO — DEEP NAVY CONSISTENT WITH BRAND PALETTE */}
+        <section
+          id="ringkasan"
+          className="relative scroll-mt-24 overflow-hidden bg-gradient-to-br from-[#101D35] via-[#152D55] to-[#1D4687] text-white"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1200 500"
+            fill="none"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]"
+            preserveAspectRatio="none"
+          >
+            <path d="M-50 420 C220 330, 480 390, 760 280 S1060 240, 1260 170" stroke="#FFFFFF" strokeWidth="1.5" />
+            <path d="M-50 460 C240 375, 500 430, 780 325 S1080 285, 1260 220" stroke="#FFFFFF" strokeWidth="1.5" />
+            <path d="M-50 500 C260 420, 520 470, 800 370 S1100 330, 1260 270" stroke="#FFFFFF" strokeWidth="1.5" />
+          </svg>
+
+          <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-[1.02fr_0.98fr] lg:px-8 lg:py-20">
+            <div className="max-w-lg">
+              <p className="inline-flex items-center rounded-md border border-blue-300/30 bg-white/10 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-100">
+                GEOCHAIN · MAGMA API v2
               </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Link
-                  href="#tentang"
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#101D35] shadow-lg shadow-slate-950/15 transition hover:-translate-y-0.5 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  Explore GEOCHAIN <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                </Link>
+
+              <h1 className="mt-5 text-3xl font-bold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-[2.65rem]">
+                Koordinasi distribusi bantuan dinas dan evakuasi bencana geologi.
+              </h1>
+
+              <p className="mt-4 text-[15px] leading-6 text-blue-100">
+                Hubungkan data resmi{" "}
+                <strong className="font-semibold text-white">MAGMA Indonesia (PVMBG)</strong>{" "}
+                untuk mendeteksi wilayah terdampak, mengirim notifikasi otomatis ke dinas terkait,
+                dan mengarahkan rute bantuan aman.
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link
                   href="/login"
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/35 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="inline-flex h-11 items-center justify-center rounded-lg bg-white px-5 text-sm font-semibold text-[#101D35] transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                  Login Petugas <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Masuk Ruang Operasional
                 </Link>
+                <a
+                  href="#bahaya"
+                  className="inline-flex h-11 items-center justify-center rounded-lg border border-blue-200/40 bg-white/10 px-5 text-sm font-semibold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  Lihat Cakupan
+                </a>
               </div>
-              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-blue-100">
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                  Sumber data transparan
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                  Status laporan dibedakan
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-emerald-300" aria-hidden="true" />
-                  Dirancang untuk petugas
-                </span>
-              </div>
+
+              <p className="mt-7 border-l-2 border-blue-300/60 pl-3 text-xs leading-5 text-blue-100/90">
+                Sistem pendukung keputusan operasional, bukan kanal peringatan dini resmi PVMBG.
+              </p>
             </div>
 
-            <div className="relative mx-auto w-full max-w-[620px] lg:pl-3">
-              <div className="absolute -inset-5 rounded-[2rem] bg-cyan-200/20 blur-2xl" />
-              <div className="relative overflow-hidden rounded-[1.75rem] border border-white/60 bg-white p-3 shadow-2xl shadow-slate-950/25 sm:p-4">
-                <div className="flex items-center justify-between border-b border-slate-100 px-2 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#101D35] text-white">
-                      <Map className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900">GEOCHAIN · Geographic Overview</p>
-                      <p className="text-[10px] text-slate-500">Ilustrasi konsep antarmuka</p>
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-amber-800">
-                    Ilustrasi
-                  </span>
-                </div>
-                <div className="relative mt-3 overflow-hidden rounded-2xl border border-blue-100 bg-[#e8f0ed]">
-                  <svg
-                    viewBox="0 0 640 410"
-                    role="img"
-                    aria-label="Ilustrasi peta konseptual dengan lapisan wilayah, jalan, dan titik informasi"
-                    className="h-auto w-full"
-                  >
-                    <defs>
-                      <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
-                        <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#cbd8d3" strokeWidth="1" />
-                      </pattern>
-                      <linearGradient id="terrain" x1="0" x2="1" y1="0" y2="1">
-                        <stop offset="0" stopColor="#e9f1eb" />
-                        <stop offset="1" stopColor="#d9e8e4" />
-                      </linearGradient>
-                    </defs>
-                    <rect width="640" height="410" fill="url(#terrain)" />
-                    <rect width="640" height="410" fill="url(#grid)" />
-                    <path d="M0 278 C100 238 120 310 204 272 S325 217 394 250 534 312 640 236" fill="none" stroke="#b8d5e6" strokeWidth="34" opacity=".8" />
-                    <path d="M0 278 C100 238 120 310 204 272 S325 217 394 250 534 312 640 236" fill="none" stroke="#f8fcff" strokeWidth="17" />
-                    <path d="M67 0 C105 90 170 105 205 183 S273 278 311 410" fill="none" stroke="#fff" strokeWidth="12" />
-                    <path d="M67 0 C105 90 170 105 205 183 S273 278 311 410" fill="none" stroke="#d7a85d" strokeWidth="3" />
-                    <path d="M440 0 C400 82 454 114 421 169 S389 284 458 410" fill="none" stroke="#fff" strokeWidth="10" />
-                    <path d="M440 0 C400 82 454 114 421 169 S389 284 458 410" fill="none" stroke="#d7a85d" strokeWidth="3" />
-                    <path d="M0 114 C128 132 190 90 290 112 S487 172 640 116" fill="none" stroke="#fff" strokeWidth="8" />
-                    <path d="M0 114 C128 132 190 90 290 112 S487 172 640 116" fill="none" stroke="#d7a85d" strokeWidth="2" />
-                    <path d="M126 238 C172 187 237 169 296 187 S389 247 481 203" fill="none" stroke="#2563eb" strokeWidth="7" strokeLinecap="round" strokeDasharray="2 13" />
-                    <path d="M133 237 C173 203 216 181 267 183" fill="none" stroke="#10b981" strokeWidth="7" strokeLinecap="round" />
-                    <circle cx="128" cy="241" r="13" fill="#101d35" stroke="white" strokeWidth="5" />
-                    <circle cx="481" cy="203" r="16" fill="#2563eb" stroke="white" strokeWidth="6" />
-                    <circle className="map-marker-float" cx="360" cy="112" r="12" fill="#f97316" stroke="white" strokeWidth="5" />
-                    <circle cx="314" cy="283" r="10" fill="#10b981" stroke="white" strokeWidth="5" />
-                    <g fill="#64748b" fontFamily="system-ui, sans-serif" fontSize="12" fontWeight="600">
-                      <text x="76" y="215">Posko respons</text>
-                      <text x="459" y="178">Lokasi tujuan</text>
-                      <text x="375" y="108">Kejadian</text>
-                      <text x="328" y="300">Fasilitas publik</text>
-                    </g>
-                  </svg>
-                  <div className="absolute bottom-3 left-3 right-3 rounded-xl border border-white/80 bg-white/90 p-3 shadow-lg backdrop-blur-sm">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Lapisan informasi konseptual
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-[10px] font-semibold text-slate-700">
-                      <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-orange-500" />Kejadian</span>
-                      <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-emerald-500" />Fasilitas</span>
-                      <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-blue-600" />Rute</span>
-                    </div>
-                  </div>
-                </div>
-                <p className="px-1 pt-3 text-[10px] leading-4 text-slate-500">
-                  Visual ini hanya ilustrasi produk, bukan peta operasional atau data kejadian aktual.
-                </p>
-              </div>
-              <div className="absolute -left-4 top-20 hidden items-center gap-2 rounded-xl border border-white/70 bg-white px-3 py-2.5 shadow-xl sm:flex">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span>
-                  <span className="block text-[10px] font-bold text-slate-800">Informasi terverifikasi</span>
-                  <span className="block text-[9px] text-slate-500">Status ditampilkan dengan jelas</span>
-                </span>
-              </div>
-            </div>
+            <LiveHazardSnapshot />
           </div>
         </section>
 
-        <section id="tentang" data-scroll-section className="landing-awareness-section scroll-mt-20 px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:gap-16">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Geographic awareness</p>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
-                Informasi terpadu untuk keputusan di lapangan.
-              </h2>
-              <p className="mt-5 text-base leading-7 text-slate-600">
-                Saat bencana, informasi kejadian, kondisi akses jalan, dan lokasi fasilitas sering
-                berasal dari sumber yang berbeda. Laporan lapangan juga dapat belum lengkap atau
-                belum diverifikasi. Petugas membutuhkan gambaran yang membantu memahami konteks,
-                bukan klaim kepastian yang tidak didukung data.
-              </p>
-              <p className="mt-4 text-base leading-7 text-slate-600">
-                GEOCHAIN menyajikan data geografis, laporan kondisi akses, dan informasi rute dalam
-                satu alur. Status serta sumber data ditampilkan agar pengguna dapat menilai
-                informasi sebelum mengambil keputusan.
-              </p>
-              <a
-                href="#fitur"
-                className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-blue-700 transition hover:gap-3 hover:text-blue-900"
-              >
-                Kenali kapabilitas GEOCHAIN <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
-            </div>
-
-            <div className="relative overflow-hidden rounded-[1.75rem] border border-blue-100 bg-gradient-to-br from-[#EAF3FF] via-white to-[#F5F8FC] p-5 shadow-lg shadow-blue-900/5 sm:p-8">
-              <div className="relative">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-blue-700">
-                      Geographic intelligence
-                    </p>
-                    <h3 className="mt-2 text-xl font-extrabold text-[#101D35] sm:text-2xl">
-                      Baca konteks, bukan hanya titik.
-                    </h3>
-                  </div>
-                  <span className="rounded-full border border-blue-200 bg-white/80 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-blue-800">
-                    Konseptual
-                  </span>
-                </div>
-                <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                  {awarenessLayers.map(({ icon: Icon, title, detail }) => (
-                    <div
-                      key={title}
-                      className="flex items-start gap-3 rounded-xl border border-white bg-white/85 p-4 shadow-sm"
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <span>
-                        <span className="block text-sm font-bold text-slate-900">{title}</span>
-                        <span className="mt-1 block text-xs leading-5 text-slate-500">{detail}</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-4 text-[11px] leading-5 text-slate-500">
-                  Ilustrasi kemampuan platform, bukan indikator kejadian aktif atau feed langsung.
+        {/* 2. CAKUPAN 4 BAHAYA */}
+        <section id="bahaya" className="scroll-mt-24 border-b border-slate-200 bg-white px-4 py-16 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-6xl">
+            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
+              <div>
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2563EB]">
+                  Cakupan Multi-Bahaya
                 </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="fitur" data-scroll-section className="scroll-mt-20 bg-gradient-to-b from-white via-[#F8FAFD] to-[#EAF3FF] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="mx-auto max-w-7xl">
-            <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-              <div className="max-w-2xl">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Core capabilities</p>
-                <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
-                  Four capabilities. One clearer picture.
+                <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#101D35]">
+                  Empat bahaya geologi utama PVMBG.
                 </h2>
               </div>
-              <p className="max-w-lg text-sm leading-6 text-slate-600 md:pb-1">
-                Komponen GEOCHAIN menghubungkan konteks kebencanaan dengan kebutuhan akses dan
-                infrastruktur respons darurat.
+              <p className="text-sm text-slate-600">
+                Data langsung dari MAGMA Open API v2 dan layanan KRB resmi.
               </p>
             </div>
-            <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {features.map(({ number, icon: Icon, title, description, color, surface }) => (
+
+            <div className="mt-9 grid divide-y divide-slate-200 border-y border-slate-200 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+              {HAZARD_SCOPES.map(({ code, endpoint, detail }) => (
                 <article
-                  key={number}
-                  id={`landing-feature-${number}`}
-                  className="group scroll-mt-24 rounded-2xl border border-white bg-white p-5 shadow-sm shadow-blue-900/5 transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-900/10 sm:p-6"
+                  key={code}
+                  className="flex flex-col py-6 sm:px-5 sm:first:pl-0 lg:px-6 lg:first:pl-0 lg:last:pr-0"
                 >
-                  <div className="flex items-center gap-4">
-                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${surface} ${color} transition-transform duration-200 group-hover:scale-105`}>
-                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                    </span>
-                    <span className="text-[11px] font-extrabold tracking-[0.18em] text-blue-700">
-                      CAPABILITY {number}
-                    </span>
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-[#2563EB]" aria-hidden="true" />
+                    <h3 className="text-sm font-bold text-[#101D35]">{code}</h3>
                   </div>
-                  <h3 className="mt-6 text-xl font-extrabold tracking-tight text-[#101D35]">
-                    {title}
-                  </h3>
-                  <p className="mt-3 min-h-[5rem] text-sm leading-6 text-slate-600">
-                    {description}
-                  </p>
-                  <a
-                    href="#alur-kerja"
-                    className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 transition-all group-hover:gap-2.5 hover:text-blue-900"
-                  >
-                    Explore capability <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </a>
+                  <p className="mt-2.5 flex-1 text-sm leading-6 text-slate-700">{detail}</p>
+                  <p className="mt-4 font-mono text-[11px] font-medium text-[#173B75]">{endpoint}</p>
                 </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section id="alur-kerja" data-scroll-section className="relative isolate scroll-mt-20 bg-gradient-to-b from-[#F1F5FA] via-[#F8FAFD] to-white px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-56 bg-[linear-gradient(180deg,rgba(241,245,250,0)_0%,#e8eef7_26%,#8295b0_64%,#101d35_100%)]"
-          />
-          <div className="relative z-10 mx-auto max-w-7xl">
-            <div className="mx-auto max-w-2xl text-center">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Alur kerja</p>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
-                Informasi menjadi konteks. Petugas tetap memutuskan.
-              </h2>
-              <p className="mt-4 text-base leading-7 text-slate-600">
-                GEOCHAIN mengatur alur informasi untuk mendukung penilaian operasional, bukan
-                menggantikan arahan komando.
-              </p>
-            </div>
-            <ol className="workflow-step-list relative mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {workflow.map(({ icon: Icon, title, text }, index) => (
-                <li key={title} className="group relative z-10 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm shadow-blue-900/5 transition duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg sm:p-6">
-                  <div className="flex items-center justify-between">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-700 group-hover:text-white">
-                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                    </span>
-                    <span className="text-xs font-extrabold tracking-[0.16em] text-blue-700">STEP 0{index + 1}</span>
-                  </div>
-                  <h3 className="mt-5 text-base font-bold text-[#101D35]">{title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        <section id="pengguna" data-scroll-section className="relative isolate bg-[#101D35] px-4 py-14 text-white sm:px-6 lg:px-8 after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-40 after:h-56 after:bg-[linear-gradient(180deg,#101d35_0%,#526984_38%,#dce5f1_76%,#f5f7fb_100%)]">
-          <div className="relative z-10 mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1fr_1.1fr] lg:items-center">
+        {/* 3. MODUL OPERASIONAL */}
+        <section id="modul" className="scroll-mt-24 border-b border-blue-200/70 bg-[#EEF4FC] px-4 py-16 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-6xl">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-300">Untuk siapa</p>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-                Dirancang bersama kebutuhan respons darurat.
-              </h2>
-              <p className="mt-4 max-w-xl text-sm leading-6 text-slate-300">
-                Satu konteks geografis bagi tim yang mengoordinasikan penanganan kejadian,
-                penilaian akses, dan dukungan logistik.
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2563EB]">
+                Modul Operasional
               </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#101D35]">
+                Dari data kejadian hingga rencana rute.
+              </h2>
             </div>
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {audiences.map(({ icon: Icon, title, description }) => (
-                <li key={title} className="group flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-4 transition hover:border-blue-300/50 hover:bg-white/10">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-400/15 text-blue-200 transition-colors group-hover:bg-blue-400/25">
-                    <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-bold text-white">{title}</span>
-                    <span className="mt-1 block text-xs leading-5 text-slate-300">{description}</span>
-                  </span>
-                </li>
+
+            <div className="mt-9 grid gap-5 lg:grid-cols-2">
+              {OPERATIONAL_MODULES.map(({ number, title, description, points }) => (
+                <article
+                  key={number}
+                  className="rounded-xl border border-blue-200/80 bg-white p-6 shadow-xs"
+                >
+                  <span className="font-mono text-xs font-bold text-[#2563EB]">{number}</span>
+                  <h3 className="mt-1.5 text-base font-bold text-[#101D35]">{title}</h3>
+                  <p className="mt-1.5 text-sm leading-6 text-slate-700">{description}</p>
+                  <ul className="mt-4 space-y-1.5 border-t border-slate-200/80 pt-3.5 text-xs font-medium text-slate-700">
+                    {points.map((point) => (
+                      <li key={point} className="flex items-center gap-2">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" aria-hidden="true" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </article>
               ))}
-            </ul>
+            </div>
           </div>
         </section>
 
-        <section id="dampak" data-scroll-section className="bg-gradient-to-b from-white via-[#F8FAFD] to-[#EAF3FF] px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="mx-auto max-w-7xl">
-            <div className="grid gap-8 lg:grid-cols-[0.72fr_1.28fr] lg:items-end lg:gap-12">
-              <div className="max-w-xl">
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">Impact through better context</p>
-                <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#101D35] sm:text-4xl">
-                  Support a more informed response.
-                </h2>
-                <p className="mt-4 text-base leading-7 text-slate-600">
-                  Dengan menyajikan sumber, lokasi, dan status informasi secara berdampingan,
-                  GEOCHAIN membantu tim membangun pemahaman situasi bersama.
+        {/* 4. ALUR & TATA KELOLA */}
+        <section
+          id="tata-kelola"
+          className="scroll-mt-24 border-b border-slate-200 bg-white px-4 py-16 sm:px-6 lg:px-8"
+        >
+          <div className="mx-auto grid max-w-6xl gap-12 lg:grid-cols-2">
+            <div>
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2563EB]">
+                Alur Operasional
+              </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#101D35]">
+                Empat tahap pemrosesan data.
+              </h2>
+
+              <ol className="mt-7 divide-y divide-slate-200 border-y border-slate-200">
+                {WORKFLOW_STEPS.map(({ step, title, description }) => (
+                  <li key={step} className="grid grid-cols-[2.25rem_1fr] gap-3 py-4">
+                    <span className="pt-0.5 font-mono text-xs font-bold text-[#2563EB]">
+                      {step}
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-bold text-[#101D35]">{title}</h3>
+                      <p className="mt-0.5 text-xs leading-5 text-slate-700">{description}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-blue-200/80 bg-[#EEF4FC]">
+              <div className="bg-[#101D35] px-6 py-4 text-white">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-blue-200">
+                  Batasan &amp; Kepatuhan
+                </p>
+                <h3 className="mt-1 text-base font-bold">Aturan tata kelola informasi.</h3>
+              </div>
+
+              <div className="p-6">
+                <ul className="divide-y divide-blue-200/70 text-sm leading-6 text-slate-800">
+                  {GOVERNANCE_RULES.map((rule) => (
+                    <li key={rule} className="py-3 first:pt-0 last:pb-0">
+                      {rule}
+                    </li>
+                  ))}
+                </ul>
+
+                <p className="mt-5 border-t border-blue-200/80 pt-4 text-xs text-slate-700">
+                  Peringatan resmi tetap merujuk ke{" "}
+                  <a
+                    href="https://magma.esdm.go.id/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#173B75] hover:underline"
+                  >
+                    magma.esdm.go.id ↗
+                  </a>{" "}
+                  dan BPBD setempat.
                 </p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-3">
-                {[
-                  ["01", "Situational awareness", "Konteks kejadian dan wilayah lebih mudah ditinjau bersama."],
-                  ["02", "Road-access assessment", "Laporan kondisi jalan terlihat dengan status verifikasinya."],
-                  ["03", "Route planning context", "Informasi rute dan fasilitas mendukung pertimbangan petugas."],
-                ].map(([number, title, text]) => (
-                  <article key={number} className="group rounded-2xl border border-white bg-white p-5 shadow-sm shadow-blue-900/5 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[11px] font-extrabold tracking-widest text-blue-700">{number}</span>
-                    <h3 className="mt-4 text-sm font-bold text-[#101D35]">{title}</h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
-                  </article>
-                ))}
-              </div>
             </div>
-            <div className="relative mt-12 overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-[#101D35] via-[#174783] to-[#2563EB] p-6 text-white shadow-xl shadow-blue-900/15 sm:p-8 lg:p-10">
-              <div className="relative flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-                <div className="max-w-2xl">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-blue-200">GEOCHAIN Operational Platform</p>
-                  <h3 className="mt-2 text-2xl font-extrabold sm:text-3xl">Bring geographic context to the response.</h3>
-                  <p className="mt-2 text-sm leading-6 text-blue-100">
-                    Akses ruang operasional menggunakan akun petugas yang dikelola server.
-                  </p>
+          </div>
+        </section>
+
+        {/* 5. PERAN & INSTANSI */}
+        <section
+          id="instansi"
+          className="scroll-mt-24 bg-[#101D35] px-4 py-16 text-white sm:px-6 lg:px-8"
+        >
+          <div className="mx-auto max-w-6xl">
+            <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
+              <div>
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-300">
+                  Tata Akses (RBAC)
+                </p>
+                <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">
+                  Khusus koordinasi instansi darurat.
+                </h2>
+
+                <div className="mt-6 divide-y divide-white/15 border-y border-white/15">
+                  <div className="py-4">
+                    <p className="font-mono text-[11px] font-semibold text-blue-300">
+                      Officer · Petugas Lapangan
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-blue-100">
+                      Pantau peta bahaya, cek rute alternatif, dan kirim laporan kondisi jalan.
+                    </p>
+                  </div>
+                  <div className="py-4">
+                    <p className="font-mono text-[11px] font-semibold text-blue-300">
+                      Verifier · Verifikator Pusdalops
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-blue-100">
+                      Validasi laporan lapangan menjadi Verified, Rejected, atau Expired.
+                    </p>
+                  </div>
                 </div>
-                <Link href="/login" className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-[#101D35] shadow-md transition hover:-translate-y-0.5 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                  Login Petugas <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+              </div>
+
+              <div className="flex flex-col justify-between gap-7">
+                <div className="divide-y divide-white/15 border-y border-white/15">
+                  {STAKEHOLDERS.map(({ agency, focus }) => (
+                    <div
+                      key={agency}
+                      className="grid gap-1 py-3.5 sm:grid-cols-[12rem_1fr] sm:items-baseline sm:gap-4"
+                    >
+                      <h3 className="text-sm font-semibold text-white">{agency}</h3>
+                      <p className="text-xs leading-5 text-blue-100">{focus}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-col items-start justify-between gap-4 rounded-xl border border-blue-400/30 bg-[#173B75] p-5 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-sm font-bold text-white">Portal Operasional GEOCHAIN</p>
+                    <p className="mt-0.5 text-xs text-blue-100">
+                      Masuk dengan akun petugas atau verifikator terdaftar.
+                    </p>
+                  </div>
+                  <Link
+                    href="/login"
+                    className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-white px-4 text-sm font-semibold text-[#101D35] transition hover:bg-blue-50"
+                  >
+                    Masuk Petugas
+                  </Link>
+                </div>
               </div>
             </div>
           </div>
         </section>
       </main>
 
-      <footer id="sumber-data" data-scroll-section className="scroll-mt-20 bg-[#101D35] px-4 py-10 text-white sm:px-6 lg:px-8 lg:py-12">
-        <div className="mx-auto max-w-7xl">
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]">
+      {/* FOOTER */}
+      <footer className="border-t border-white/10 bg-[#0B1528] px-4 py-10 text-blue-100/80 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl">
+          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.3fr_1.1fr_0.9fr]">
             <div>
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white">
-                  <Compass className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="text-sm font-extrabold tracking-[0.12em] text-white">GEOCHAIN</span>
-              </div>
-              <p className="mt-3 max-w-sm text-xs leading-5 text-slate-300">
-                Geological Hazard &amp; Community Infrastructure Impact Intelligence. Platform
-                pendukung keputusan akses dan respons darurat berbasis konteks geografis.
+              <p className="text-sm font-bold tracking-[0.08em] text-white">GEOCHAIN</p>
+              <p className="mt-2 max-w-xs text-xs leading-5 text-blue-100/75">
+                Platform GIS pendukung keputusan evakuasi dan distribusi bantuan bencana geologi.
               </p>
             </div>
+
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-blue-200">Sumber data</h3>
-              <p className="mt-3 text-xs leading-5 text-slate-300">
-                MAGMA Indonesia / PVMBG dan OpenStreetMap / Overpass jika layanan tersedia.
-                Sumber, lisensi, dan atribusi ditampilkan pada data operasional.
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-white">
+                Sumber Data
               </p>
+              <ul className="mt-2 space-y-1 text-xs leading-5 text-blue-100/75">
+                <li>MAGMA Indonesia, PVMBG (Badan Geologi KESDM)</li>
+                <li>OpenStreetMap / Overpass API</li>
+                <li>OpenRouteService / OSRM</li>
+              </ul>
             </div>
+
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-blue-200">Contact &amp; team</h3>
-              <p className="mt-3 text-xs leading-5 text-slate-300">
-                Melpi · Frontend &amp; UI/UX
-                <br />
-                Adnan · Backend &amp; API
-                <br />
-                Yuli · GIS &amp; logika spasial
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-white">
+                Tim Pengembang
               </p>
+              <ul className="mt-2 space-y-1 text-xs leading-5 text-blue-100/75">
+                <li>Melpi (Frontend &amp; UI)</li>
+                <li>Adnan (Backend &amp; Deploy)</li>
+                <li>Yuli (GIS &amp; Logika Sistem)</li>
+              </ul>
             </div>
           </div>
-          <div className="mt-8 border-t border-white/15 pt-5 text-[11px] leading-5 text-slate-300">
+
+          <div className="mt-8 border-t border-white/10 pt-5 text-[11px] leading-5 text-blue-200/60">
             <p>
-              GEOCHAIN adalah sistem pendukung keputusan, bukan kanal peringatan resmi dan bukan
-              pengganti arahan petugas. Kondisi akses perlu diverifikasi; kedekatan terhadap
-              kejadian bukan bukti jalan rusak. Tidak ada rute yang dijamin 100% aman.
+              Bukan kanal peringatan dini resmi PVMBG, BMKG, atau BNPB. Keputusan lapangan tetap
+              mengikuti arahan instansi berwenang.
             </p>
-            <p className="mt-2">© {new Date().getFullYear()} GEOCHAIN · From Hazard Intelligence to Emergency Action.</p>
+            <p className="mt-1.5">© {new Date().getFullYear()} GEOCHAIN · MAGMA API Hackathon 2026.</p>
           </div>
         </div>
       </footer>
-      <LandingSectionIndicator />
     </div>
   );
 }

@@ -8,6 +8,11 @@ const STATUS_STYLES: Record<string, string> = {
   Verified: "border-emerald-200 bg-emerald-50 text-emerald-800",
   Rejected: "border-slate-200 bg-slate-100 text-slate-700",
   Expired: "border-slate-200 bg-slate-100 text-slate-600",
+  Notified: "border-blue-200 bg-[#EEF4FC] text-[#173B75]",
+  Acknowledged: "border-amber-300 bg-amber-50 text-amber-900",
+  "En Route": "border-orange-300 bg-orange-50 text-orange-900",
+  Delivered: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  Cancelled: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
 interface StatusBadgeProps {

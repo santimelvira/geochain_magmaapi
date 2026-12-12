@@ -1,6 +1,6 @@
 import { getServerEnv } from "../config/env";
 import { STUDY_AREA_PRESETS } from "../constants/attribution";
-import { readCache, writeCache } from "../lib/cache/fileCache";
+import { readCacheAsync, writeCacheAsync } from "../lib/cache/fileCache";
 import type { FacilityCategory, OsmFacilitiesPayload, PublicFacility } from "../types";
 
 const FALLBACK_FACILITIES: Record<string, PublicFacility[]> = {
@@ -200,7 +200,7 @@ export async function getStudyAreaFacilities(studyAreaId: string): Promise<OsmFa
   const preset =
     STUDY_AREA_PRESETS.find((p) => p.id === studyAreaId) ?? STUDY_AREA_PRESETS[0];
   const cacheKey = `osm_facilities_${preset.id}`;
-  const cached = readCache<OsmFacilitiesPayload>(cacheKey);
+  const cached = await readCacheAsync<OsmFacilitiesPayload>(cacheKey);
 
   if (cached.record && !cached.isExpired) {
     return cached.record.value;
@@ -279,7 +279,7 @@ out center 60;
       isFallback: false,
     };
 
-    writeCache(cacheKey, payload, 6 * 3600); // Cache 6 jam
+    await writeCacheAsync(cacheKey, payload, 6 * 3600); // Cache 6 jam
     return payload;
   } catch (err) {
     console.warn(
@@ -301,7 +301,7 @@ out center 60;
       source: "Fallback Lokal (Overpass Tidak Tersedia)",
       isFallback: true,
     };
-    writeCache(cacheKey, fallback, 300);
+    await writeCacheAsync(cacheKey, fallback, 300);
     return fallback;
   }
 }

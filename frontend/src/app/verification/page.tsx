@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CheckCircle2, HelpCircle, Lock, ShieldCheck, XCircle } from "lucide-react";
-import { ROAD_CATEGORY_LABELS } from "@/constants/attribution";
-import { EmptyState, ErrorState } from "@/components/shared/DataState";
+import { ErrorState } from "@/components/shared/DataState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton, TableSkeleton } from "@/components/shared/Skeletons";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { ROAD_CATEGORY_LABELS } from "@/constants/attribution";
 import type { RoadConditionReport, SessionUser, VerificationStatus } from "@/types";
 
 type FilterKey = "all" | "pending" | "verified" | "closed_archive";
@@ -53,12 +54,9 @@ export default function VerificationPage() {
     }
   }
 
-  async function loadData() {
-    await Promise.all([loadReports(), loadSession()]);
-  }
-
   useEffect(() => {
-    loadData();
+    void Promise.all([loadReports(), loadSession()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleAction(reportId: string, toStatus: VerificationStatus) {
@@ -75,7 +73,7 @@ export default function VerificationPage() {
     } else {
       setFeedback({
         type: "ok",
-        text: `Status laporan ${reportId} berhasil diperbarui menjadi "${toStatus}".`,
+        text: `Status laporan ${reportId} diperbarui menjadi "${toStatus}".`,
       });
       setNotes((prev) => ({ ...prev, [reportId]: "" }));
       await loadReports();
@@ -94,22 +92,16 @@ export default function VerificationPage() {
   const canVerify = user?.role === "verifier";
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
-          Panel Verifikasi Kondisi Jalan (Pusdalops)
-        </h1>
-        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-          Tinjau laporan petugas lapangan. Hanya penutupan berstatus <strong>Verified</strong> yang
-          akan ditandai sebagai jalur rusak terkonfirmasi dan dialihkan otomatis pada{" "}
-          <strong>GeoRoute</strong>.
-        </p>
-      </div>
+    <div className="space-y-3">
+      <PageHeader
+        eyebrow="RBAC · Verifikator Pusdalops"
+        title="Panel Verifikasi Kondisi Jalan"
+        description="Hanya laporan berstatus Verified yang aktif sebagai zona penghindaran otomatis pada GeoRoute."
+      />
 
       {sessionLoading ? (
-        <div role="status" aria-label="Memeriksa akses verifikator" aria-busy="true" className="rounded-xl border border-slate-200 bg-white px-4 py-3">
-          <span className="sr-only">Memeriksa akses verifikator</span>
-          <Skeleton className="h-4 w-2/3" />
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+          <Skeleton className="h-4 w-1/2" />
         </div>
       ) : sessionError ? (
         <ErrorState
@@ -118,43 +110,32 @@ export default function VerificationPage() {
           onRetry={() => void loadSession()}
         />
       ) : canVerify ? (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
-          <ShieldCheck className="h-4 w-4 text-emerald-700" />
-          Akses Verifikator Aktif: <strong>{user.name}</strong> ({user.agency})
+        <div className="rounded-lg border border-blue-200 bg-[#EEF4FC] px-3.5 py-2 text-xs font-medium text-[#101D35]">
+          Verifikator Aktif: <strong>{user.name}</strong> ({user.agency})
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-          <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 shrink-0 text-amber-700" />
-            <span>
-              {user
-                ? `Anda masuk sebagai Petugas (${user.email}). Pengubahan status verifikasi memerlukan akun Verifikator Pusdalops.`
-                : "Masuk sebagai Verifikator Pusdalops untuk menyetujui atau menolak laporan kondisi jalan."}
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-950">
+          <span>
+            {user
+              ? `Anda masuk sebagai Petugas (${user.email}). Pengubahan status memerlukan akun Verifikator.`
+              : "Masuk sebagai Verifikator Pusdalops untuk menyetujui atau menolak laporan."}
+          </span>
           <Link
             href="/login?next=/verification"
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 font-semibold text-white hover:bg-slate-800"
+            className="rounded-md bg-[#101D35] px-3 py-1 font-semibold text-white hover:bg-[#1C3258]"
           >
-            Login Verifikator →
+            Login Verifikator
           </Link>
         </div>
       )}
 
-      {/* Filter Tabs */}
-      {reportsLoading ? (
-        <div role="status" aria-label="Memuat filter laporan" aria-busy="true" className="flex flex-wrap gap-1.5">
-          <span className="sr-only">Memuat jumlah laporan</span>
-          {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-9 w-36 rounded-xl" />)}
-        </div>
-      ) : (
       <div className="flex flex-wrap gap-1.5">
         {(
           [
             ["all", `Semua (${reports.length})`],
             [
               "pending",
-              `Menunggu Tinjauan (${
+              `Menunggu (${
                 reports.filter(
                   (r) => r.status === "Pending" || r.status === "Needs Confirmation"
                 ).length
@@ -162,13 +143,11 @@ export default function VerificationPage() {
             ],
             [
               "verified",
-              `Verified / Aktif di GeoRoute (${
-                reports.filter((r) => r.status === "Verified").length
-              })`,
+              `Verified (${reports.filter((r) => r.status === "Verified").length})`,
             ],
             [
               "closed_archive",
-              `Ditolak / Kedaluwarsa (${
+              `Arsip (${
                 reports.filter((r) => r.status === "Rejected" || r.status === "Expired").length
               })`,
             ],
@@ -178,21 +157,20 @@ export default function VerificationPage() {
             key={key}
             type="button"
             onClick={() => setFilter(key)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
               filter === key
-                ? "bg-slate-900 text-white"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                ? "bg-[#101D35] text-white"
+                : "border border-slate-200 bg-white text-slate-700 hover:bg-[#EEF4FC]"
             }`}
           >
             {label}
           </button>
         ))}
       </div>
-      )}
 
       {feedback && (
         <div
-          className={`rounded-xl px-4 py-2.5 text-xs font-medium ${
+          className={`rounded-lg px-3.5 py-2 text-xs font-medium ${
             feedback.type === "ok"
               ? "border border-emerald-200 bg-emerald-50 text-emerald-900"
               : "border border-red-200 bg-red-50 text-red-900"
@@ -202,7 +180,7 @@ export default function VerificationPage() {
         </div>
       )}
 
-      <div className="space-y-3.5">
+      <div className="space-y-3">
         {reportsError && (
           <ErrorState
             title="Laporan verifikasi tidak dapat dimuat"
@@ -214,99 +192,83 @@ export default function VerificationPage() {
           <TableSkeleton rows={4} />
         ) : filteredReports.length === 0 ? (
           reportsError ? null : (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+            <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
               Tidak ada laporan pada kategori ini.
             </div>
           )
         ) : (
           filteredReports.map((rep) => (
-            <div
-              key={rep.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-            >
+            <div key={rep.id} className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">{rep.roadName}</h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <h2 className="text-sm font-bold text-[#101D35]">{rep.roadName}</h2>
+                  <p className="mt-0.5 font-mono text-[11px] text-slate-500">
                     {ROAD_CATEGORY_LABELS[rep.category] ?? rep.category} · Radius ~
-                    {rep.affectedRadiusM} m · Pelapor: {rep.reportedBy.name} (
-                    {rep.reportedBy.agency})
+                    {rep.affectedRadiusM} m · {rep.reportedBy.name} ({rep.reportedBy.agency})
                   </p>
                 </div>
-                <span
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${
-                    rep.status === "Verified"
-                      ? "border-red-200 bg-red-100 text-red-800"
-                      : rep.status === "Pending" || rep.status === "Needs Confirmation"
-                        ? "border-amber-200 bg-amber-100 text-amber-900"
-                        : "border-slate-300 bg-slate-100 text-slate-700"
-                  }`}
-                >
-                  {rep.status === "Verified" ? "✕ Verified (Jalur Rusak Aktif)" : rep.status}
-                </span>
+                <StatusBadge status={rep.status} />
               </div>
 
-              <p className="mt-2.5 text-xs leading-relaxed text-slate-700">{rep.description}</p>
+              <p className="mt-2 text-xs leading-5 text-slate-700">{rep.description}</p>
 
               {rep.magmaContext && (
-                <p className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-                  <strong>Korelasi Spasial MAGMA:</strong> {rep.magmaContext.note}
+                <p className="mt-2 rounded-md border border-slate-200 bg-[#F8FAFD] px-3 py-1.5 text-[11px] text-slate-600">
+                  <strong className="text-[#101D35]">Korelasi MAGMA:</strong> {rep.magmaContext.note}
                 </p>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input
                   type="text"
                   disabled={!canVerify}
                   value={notes[rep.id] ?? ""}
                   onChange={(e) => setNotes((prev) => ({ ...prev, [rep.id]: e.target.value }))}
-                  placeholder="Catatan keputusan verifikasi (tersimpan di audit trail)..."
-                  className="min-w-[230px] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100"
+                  placeholder="Catatan keputusan verifikasi..."
+                  className="h-9 min-w-[220px] flex-1 rounded-md border border-slate-300 px-3 text-xs disabled:bg-slate-100"
                 />
                 <button
                   type="button"
                   disabled={!canVerify}
-                  onClick={() => handleAction(rep.id, "Verified")}
-                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-45"
+                  onClick={() => void handleAction(rep.id, "Verified")}
+                  className="h-9 rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-45"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Verify Hambatan
+                  Verify
                 </button>
                 <button
                   type="button"
                   disabled={!canVerify}
-                  onClick={() => handleAction(rep.id, "Needs Confirmation")}
-                  className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-45"
+                  onClick={() => void handleAction(rep.id, "Needs Confirmation")}
+                  className="h-9 rounded-md bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-45"
                 >
-                  <HelpCircle className="h-3.5 w-3.5" />
-                  Minta Konfirmasi
+                  Konfirmasi
                 </button>
                 <button
                   type="button"
                   disabled={!canVerify}
-                  onClick={() => handleAction(rep.id, "Rejected")}
-                  className="inline-flex items-center gap-1 rounded-xl bg-red-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-45"
+                  onClick={() => void handleAction(rep.id, "Rejected")}
+                  className="h-9 rounded-md bg-red-700 px-3 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-45"
                 >
-                  <XCircle className="h-3.5 w-3.5" />
                   Tolak
                 </button>
               </div>
 
               {rep.auditTrail.length > 0 && (
-                <div className="mt-3.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-                  <strong>Audit Trail Verifikasi:</strong>
+                <div className="mt-3 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                  <strong className="text-[#101D35]">Audit Trail:</strong>
                   <ul className="mt-1 space-y-0.5">
                     {rep.auditTrail.map((entry, idx) => (
                       <li key={idx}>
                         <code>{entry.fromStatus}</code> → <strong>{entry.toStatus}</strong> oleh{" "}
-                        {entry.actorName} — <em>&ldquo;{entry.note}&rdquo;</em>
+                        {entry.actorName}: &ldquo;{entry.note}&rdquo;
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
             </div>
-          )))}
+          ))
+        )}
       </div>
     </div>
   );

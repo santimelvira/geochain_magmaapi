@@ -19,20 +19,30 @@ import {
   haversineDistanceKm,
 } from "../lib/geo/spatial";
 import {
+  createAidDispatchSchema,
   createRoadReportSchema,
   locationLookupSchema,
   loginSchema,
   osmQuerySchema,
   routeRequestSchema,
+  updateAidDispatchStatusSchema,
   verifyRoadReportSchema,
 } from "../lib/validation/schemas";
+import {
+  createManualAidDispatchAsync,
+  listAidDispatchesAsync,
+  syncAutoDispatchesFromMagma,
+  updateAidDispatchStatusAsync,
+} from "../services/dispatchService";
 import { getMagmaHazardFeed, lookupMagmaLocationAwareness } from "../services/magmaService";
 import { getStudyAreaFacilities } from "../services/osmService";
+import { isDatabaseConfigured } from "../lib/db/postgres";
 import {
-  createRoadReport,
-  getRoadReportById,
-  listRoadReports,
-  updateRoadReportVerification,
+  createRoadReportAsync,
+  getRoadReportByIdAsync,
+  listRoadReportsAsync,
+  ReportTransitionError,
+  updateRoadReportVerificationAsync,
 } from "../services/reportStore";
 import {
   planEmergencyRoute,
@@ -49,6 +59,7 @@ apiRouter.get("/health", (_req: Request, res: Response) => {
     data: {
       service: "geochain-backend",
       status: "ok",
+      storage: isDatabaseConfigured() ? "postgresql" : "local_file_cache",
       timestamp: new Date().toISOString(),
     },
   });
@@ -188,29 +199,40 @@ apiRouter.get("/osm", async (req: Request, res: Response) => {
 });
 
 // GeoTrust Road Condition Reports
-apiRouter.get("/reports", (req: Request, res: Response) => {
+apiRouter.get("/reports", async (req: Request, res: Response) => {
   const statusFilter = typeof req.query.status === "string" ? req.query.status.trim() : "";
   const categoryFilter = typeof req.query.category === "string" ? req.query.category.trim() : "";
 
-  const reports = listRoadReports().filter((r) => {
-    if (statusFilter && r.status !== statusFilter) return false;
-    if (categoryFilter && r.category !== categoryFilter) return false;
-    return true;
-  });
-  res.json({ success: true, data: reports });
+  try {
+    const allReports = await listRoadReportsAsync();
+    const reports = allReports.filter((r) => {
+      if (statusFilter && r.status !== statusFilter) return false;
+      if (categoryFilter && r.category !== categoryFilter) return false;
+      return true;
+    });
+    res.json({ success: true, data: reports });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal memuat daftar laporan kondisi jalan.";
+    res.status(503).json({ success: false, data: null, error: message });
+  }
 });
 
-apiRouter.get("/reports/:id", (req: Request, res: Response) => {
-  const report = getRoadReportById(String(req.params.id || ""));
-  if (!report) {
-    res.status(404).json({
-      success: false,
-      data: null,
-      error: "Laporan tidak ditemukan.",
-    });
-    return;
+apiRouter.get("/reports/:id", async (req: Request, res: Response) => {
+  try {
+    const report = await getRoadReportByIdAsync(String(req.params.id || ""));
+    if (!report) {
+      res.status(404).json({
+        success: false,
+        data: null,
+        error: "Laporan tidak ditemukan.",
+      });
+      return;
+    }
+    res.json({ success: true, data: report });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal memuat detail laporan.";
+    res.status(503).json({ success: false, data: null, error: message });
   }
-  res.json({ success: true, data: report });
 });
 
 apiRouter.post("/reports", async (req: Request, res: Response) => {
@@ -272,17 +294,22 @@ apiRouter.post("/reports", async (req: Request, res: Response) => {
     // Lanjutkan tanpa konteks MAGMA jika upstream sementara tidak tersedia
   }
 
-  const created = createRoadReport({
-    ...parsed.data,
-    actor: user!,
-    magmaContext,
-  });
+  try {
+    const created = await createRoadReportAsync({
+      ...parsed.data,
+      actor: user!,
+      magmaContext,
+    });
 
-  res.status(201).json({ success: true, data: created });
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal menyimpan laporan kondisi jalan.";
+    res.status(503).json({ success: false, data: null, error: message });
+  }
 });
 
 // Verification Queue Action (Verifier RBAC)
-apiRouter.post("/verification", (req: Request, res: Response) => {
+apiRouter.post("/verification", async (req: Request, res: Response) => {
   const user = getRequestUser(req);
   if (!user) {
     res.status(401).json({
@@ -313,25 +340,34 @@ apiRouter.post("/verification", (req: Request, res: Response) => {
     return;
   }
 
-  const outcome = updateRoadReportVerification({
-    ...parsed.data,
-    actor: user,
-  });
-
-  if (!outcome.ok) {
-    res.status(outcome.code === "not_found" ? 404 : 409).json({
-      success: false,
-      data: null,
-      error: outcome.message,
+  try {
+    const outcome = await updateRoadReportVerificationAsync({
+      ...parsed.data,
+      actor: user,
     });
-    return;
-  }
 
-  res.json({ success: true, data: outcome.report });
+    if (!outcome.ok) {
+      res.status(outcome.code === "not_found" ? 404 : 409).json({
+        success: false,
+        data: null,
+        error: outcome.message,
+      });
+      return;
+    }
+
+    res.json({ success: true, data: outcome.report });
+  } catch (err) {
+    if (err instanceof ReportTransitionError) {
+      res.status(err.statusCode).json({ success: false, data: null, error: err.message });
+      return;
+    }
+    const message = err instanceof Error ? err.message : "Gagal memperbarui status verifikasi.";
+    res.status(503).json({ success: false, data: null, error: message });
+  }
 });
 
 // RESTful PATCH /api/reports/:id compatibility (mendukung sesi verifier maupun Bearer REVIEWER_TOKEN)
-apiRouter.patch("/reports/:id", (req: Request, res: Response) => {
+apiRouter.patch("/reports/:id", async (req: Request, res: Response) => {
   const sessionUser = getRequestUser(req);
   const { reviewerToken } = getServerEnv();
   const bearerHeader = typeof req.headers.authorization === "string" ? req.headers.authorization : "";
@@ -381,21 +417,30 @@ apiRouter.patch("/reports/:id", (req: Request, res: Response) => {
     agency: "Pusdalops BPBD",
   };
 
-  const outcome = updateRoadReportVerification({
-    ...parsed.data,
-    actor,
-  });
-
-  if (!outcome.ok) {
-    res.status(outcome.code === "not_found" ? 404 : 409).json({
-      success: false,
-      data: null,
-      error: outcome.message,
+  try {
+    const outcome = await updateRoadReportVerificationAsync({
+      ...parsed.data,
+      actor,
     });
-    return;
-  }
 
-  res.json({ success: true, data: outcome.report });
+    if (!outcome.ok) {
+      res.status(outcome.code === "not_found" ? 404 : 409).json({
+        success: false,
+        data: null,
+        error: outcome.message,
+      });
+      return;
+    }
+
+    res.json({ success: true, data: outcome.report });
+  } catch (err) {
+    if (err instanceof ReportTransitionError) {
+      res.status(err.statusCode).json({ success: false, data: null, error: err.message });
+      return;
+    }
+    const message = err instanceof Error ? err.message : "Gagal memperbarui status laporan.";
+    res.status(503).json({ success: false, data: null, error: message });
+  }
 });
 
 // GeoJSON & Spatial Impact Summary Endpoint (Modul GIS RFC 7946)
@@ -428,7 +473,7 @@ apiRouter.get("/geo/analysis", async (req: Request, res: Response) => {
     const evaluatedFacilities = osmPayload.facilities.map((f) =>
       evaluateFacilityExposure(f, allHazards)
     );
-    const reports = listRoadReports();
+    const reports = await listRoadReportsAsync();
     const avoidZones = buildAvoidMultiPolygon(reports);
 
     res.json({
@@ -497,7 +542,7 @@ apiRouter.post("/routing", async (req: Request, res: Response) => {
       // Lanjutkan routing dengan catatan keterbatasan
     }
 
-    const reports = listRoadReports();
+    const reports = await listRoadReportsAsync();
     const plan = await planEmergencyRoute(parsed.data, hazards, reports);
 
     res.json({
@@ -509,5 +554,132 @@ apiRouter.post("/routing", async (req: Request, res: Response) => {
     const statusCode = err instanceof RoutingServiceError ? err.statusCode : 500;
     const message = err instanceof Error ? err.message : "Gagal menghitung rute darurat.";
     res.status(statusCode).json({ success: false, data: null, error: message });
+  }
+});
+
+// Aid Dispatch & Agency Notifications (Auto-Dispatch berbasis MAGMA + Manual Pusdalops)
+apiRouter.get("/dispatches", async (req: Request, res: Response) => {
+  const agencyFilter = typeof req.query.agency === "string" ? req.query.agency.trim() : "";
+  const statusFilter = typeof req.query.status === "string" ? req.query.status.trim() : "";
+  const shouldSync = req.query.sync !== "false";
+
+  try {
+    let orders;
+    let attribution = undefined;
+    let newlyCreated = 0;
+
+    if (shouldSync) {
+      try {
+        const feed = await getMagmaHazardFeed();
+        attribution = feed.attribution;
+        const synced = await syncAutoDispatchesFromMagma(feed.data);
+        orders = synced.orders;
+        newlyCreated = synced.createdCount;
+      } catch (syncErr) {
+        console.warn(
+          `[geochain-backend] Auto-sync dispatch dari MAGMA dilewati: ${
+            syncErr instanceof Error ? syncErr.message : "unknown error"
+          }`
+        );
+        orders = await listAidDispatchesAsync();
+      }
+    } else {
+      orders = await listAidDispatchesAsync();
+    }
+
+    const filtered = orders.filter((o) => {
+      if (agencyFilter && o.agencyCode !== agencyFilter) return false;
+      if (statusFilter && o.status !== statusFilter) return false;
+      return true;
+    });
+
+    res.json({
+      success: true,
+      data: {
+        orders: filtered,
+        newlyCreated,
+        totalCount: orders.length,
+      },
+      attribution,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal memuat daftar distribusi bantuan.";
+    res.status(503).json({ success: false, data: null, error: message });
+  }
+});
+
+apiRouter.post("/dispatches", async (req: Request, res: Response) => {
+  const user = getRequestUser(req);
+  if (!hasRole(user, ["officer", "verifier"])) {
+    res.status(401).json({
+      success: false,
+      data: null,
+      error: "Autentikasi petugas atau verifikator diperlukan untuk mengirim instruksi bantuan.",
+    });
+    return;
+  }
+
+  const parsed = createAidDispatchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: parsed.error.issues[0]?.message || "Data instruksi bantuan tidak valid.",
+    });
+    return;
+  }
+
+  try {
+    const created = await createManualAidDispatchAsync({
+      ...parsed.data,
+      actor: user!,
+    });
+    res.status(201).json({ success: true, data: created });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal menyimpan instruksi bantuan.";
+    res.status(503).json({ success: false, data: null, error: message });
+  }
+});
+
+apiRouter.patch("/dispatches/:id", async (req: Request, res: Response) => {
+  const user = getRequestUser(req);
+  if (!hasRole(user, ["officer", "verifier"])) {
+    res.status(401).json({
+      success: false,
+      data: null,
+      error: "Autentikasi petugas atau verifikator diperlukan untuk memperbarui status bantuan.",
+    });
+    return;
+  }
+
+  const parsed = updateAidDispatchStatusSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      data: null,
+      error: parsed.error.issues[0]?.message || "Status distribusi tidak valid.",
+    });
+    return;
+  }
+
+  try {
+    const updated = await updateAidDispatchStatusAsync({
+      dispatchId: String(req.params.id || ""),
+      toStatus: parsed.data.toStatus,
+      note: parsed.data.note,
+      actor: user!,
+    });
+    if (!updated) {
+      res.status(404).json({
+        success: false,
+        data: null,
+        error: "Instruksi distribusi bantuan tidak ditemukan.",
+      });
+      return;
+    }
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal memperbarui status bantuan.";
+    res.status(503).json({ success: false, data: null, error: message });
   }
 });

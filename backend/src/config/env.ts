@@ -31,6 +31,7 @@ export function getServerEnv() {
 
   return {
     port,
+    databaseUrl: process.env.DATABASE_URL?.trim() || "",
     trustProxy,
     rateLimitMaxPerMinute,
     frontendOrigin: (process.env.FRONTEND_ORIGIN || "http://localhost:3000").replace(/\/+$/, ""),

@@ -3,9 +3,9 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Building2, Navigation, Search } from "lucide-react";
 import { AttributionBanner } from "@/components/layout/AttributionBanner";
 import { ErrorState } from "@/components/shared/DataState";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { CardSkeleton, MapSkeleton } from "@/components/shared/Skeletons";
 import { STUDY_AREA_PRESETS } from "@/constants/attribution";
 import { fetchApiEnvelope, getErrorMessage } from "@/services/api";
@@ -19,16 +19,16 @@ import type {
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
   ssr: false,
   loading: () => (
-    <MapSkeleton className="h-[380px]" label="Memuat peta infrastruktur publik" />
+    <MapSkeleton className="h-[320px]" label="Memuat peta infrastruktur publik" />
   ),
 });
 
 const CATEGORY_LABELS: Record<FacilityCategory, string> = {
   hospital: "Rumah Sakit",
   clinic: "Puskesmas / Klinik",
-  fire_station: "Pos Pemadam Kebakaran",
-  shelter: "Posko / Barak Pengungsian",
-  school: "Sekolah / Pendidikan",
+  fire_station: "Pos Pemadam",
+  shelter: "Posko / Shelter",
+  school: "Sekolah",
   police: "Pos Kepolisian",
   logistics_hub: "Gudang Logistik",
 };
@@ -78,58 +78,56 @@ export default function InfrastructurePage() {
   });
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
-            Infrastruktur &amp; Fasilitas Layanan Darurat
-          </h1>
-          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-            Daftar rumah sakit, puskesmas, pos pemadam kebakaran, dan posko pada area studi dari
-            OpenStreetMap, siap dipilih sebagai tujuan di <strong>GeoRoute</strong>.
-          </p>
-        </div>
-
-        <select
-          value={studyAreaId}
-          onChange={(e) => setStudyAreaId(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
-        >
-          {STUDY_AREA_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="space-y-3">
+      <PageHeader
+        eyebrow="OpenStreetMap · Proksimitas Bahaya"
+        title="Infrastruktur & Fasilitas Layanan Darurat"
+        description="Daftar RS, puskesmas, pemadam, dan shelter OpenStreetMap siap dipilih sebagai tujuan di GeoRoute."
+        action={
+          <select
+            aria-label="Pilih area studi"
+            value={studyAreaId}
+            onChange={(e) => setStudyAreaId(e.target.value)}
+            className="h-9 rounded-md border border-white/20 bg-[#173B75] px-3 text-xs font-semibold text-white focus:border-blue-300 focus:outline-none"
+          >
+            {STUDY_AREA_PRESETS.map((p) => (
+              <option key={p.id} value={p.id} className="bg-[#101D35] text-white">
+                {p.name}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
       <AttributionBanner attribution={attribution} compact />
 
-      <GeoChainMap
-        center={preset.center}
-        zoom={preset.zoom}
-        facilities={filtered}
-        heightClass="h-[380px]"
-        showRouteLegend={false}
-      />
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <GeoChainMap
+          center={preset.center}
+          zoom={preset.zoom}
+          facilities={filtered}
+          heightClass="h-[320px]"
+          showRouteLegend={false}
+        />
+      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {[
-            ["all", "Semua Fasilitas"],
+            ["all", "Semua"],
             ["hospital", "Rumah Sakit"],
             ["clinic", "Puskesmas / Klinik"],
-            ["fire_station", "Pemadam Kebakaran"],
-            ["shelter", "Posko / Pengungsian"],
+            ["fire_station", "Pemadam"],
+            ["shelter", "Posko / Shelter"],
           ].map(([key, label]) => (
             <button
               key={key}
               type="button"
               onClick={() => setCategoryFilter(key)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 categoryFilter === key
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-[#101D35] text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-[#EEF4FC]"
               }`}
             >
               {label}
@@ -137,16 +135,13 @@ export default function InfrastructurePage() {
           ))}
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama fasilitas..."
-            className="w-full rounded-xl border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs"
-          />
-        </div>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari nama fasilitas..."
+          className="h-8 w-full rounded-md border border-slate-300 bg-white px-3 text-xs sm:w-64"
+        />
       </div>
 
       {loading ? (
@@ -158,40 +153,37 @@ export default function InfrastructurePage() {
           onRetry={() => setReloadKey((key) => key + 1)}
         />
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-          Tidak ada fasilitas yang cocok dengan filter pencarian pada area studi ini.
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+          Tidak ada fasilitas yang cocok pada area studi ini.
         </div>
       ) : (
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((fac) => (
             <div
               key={fac.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Building2 className="h-4 w-4 shrink-0 text-blue-600" />
-                    <h2 className="text-xs font-bold text-slate-900">{fac.name}</h2>
-                  </div>
+                  <h2 className="text-xs font-bold text-[#101D35]">{fac.name}</h2>
                   <span
-                    className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                    className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${
                       fac.exposureLevel === "high_proximity"
                         ? "bg-red-100 text-red-800"
                         : fac.exposureLevel === "watch"
                           ? "bg-amber-100 text-amber-900"
-                          : "bg-emerald-100 text-emerald-800"
+                          : "bg-[#EEF4FC] text-[#173B75]"
                     }`}
                   >
                     {fac.exposureLevel === "high_proximity"
                       ? "Proksimitas Dekat"
                       : fac.exposureLevel === "watch"
-                        ? "Zona Pantau"
-                        : "Di Luar Proksimitas Inti"}
+                        ? "Waspada"
+                        : "Aman"}
                   </span>
                 </div>
 
-                <p className="mt-1.5 text-[11px] text-slate-600">
+                <p className="mt-1 text-[11px] text-slate-600">
                   {CATEGORY_LABELS[fac.category] ?? fac.category}
                   {fac.nearestHazardKm !== null && fac.nearestHazardKm !== undefined
                     ? ` · ~${fac.nearestHazardKm} km dari ${fac.nearestHazardTitle ?? "bahaya"}`
@@ -202,12 +194,11 @@ export default function InfrastructurePage() {
                 </p>
               </div>
 
-              <div className="mt-3 pt-2 border-t border-slate-100">
+              <div className="mt-3 border-t border-slate-100 pt-2">
                 <Link
                   href={`/georoute?preset=${encodeURIComponent(studyAreaId)}&destLat=${fac.coordinate.lat}&destLng=${fac.coordinate.lng}`}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex h-8 w-full items-center justify-center rounded-md bg-[#101D35] text-[11px] font-semibold text-white hover:bg-[#1C3258]"
                 >
-                  <Navigation className="h-3 w-3" />
                   Jadikan Tujuan di GeoRoute
                 </Link>
               </div>
