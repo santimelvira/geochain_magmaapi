@@ -24,6 +24,7 @@ import type {
   NormalizedHazardEvent,
   OsmFacilitiesPayload,
   RoadConditionReport,
+  SessionUser,
 } from "@/types";
 
 const GeoChainMap = dynamic(() => import("@/components/map/GeoChainMap"), {
@@ -202,6 +203,7 @@ export default function DashboardPage() {
   const [reports, setReports] = useState<RoadConditionReport[] | null>(null);
   const [dispatches, setDispatches] = useState<AidDispatchOrder[] | null>(null);
   const [osm, setOsm] = useState<OsmFacilitiesPayload | null>(null);
+  const [userRole, setUserRole] = useState<SessionUser["role"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [sourceErrors, setSourceErrors] = useState<SourceError[]>([]);
 
@@ -211,28 +213,47 @@ export default function DashboardPage() {
   );
 
   const fetchAll = useCallback(async (areaId: string, signal?: AbortSignal) => {
-    const [magmaResult, reportsResult, osmResult, dispatchResult] = await Promise.allSettled([
+    let resolvedRole: SessionUser["role"] | null = null;
+    try {
+      const authRes = await fetch("/api/auth/login", { cache: "no-store", signal });
+      if (authRes.ok) {
+        const authJson = (await authRes.json()) as { data?: { user?: SessionUser | null } };
+        resolvedRole = authJson.data?.user?.role ?? null;
+      }
+    } catch {
+      if (signal?.aborted) return null;
+    }
+
+    const [magmaResult, reportsResult, osmResult] = await Promise.allSettled([
       fetchApiEnvelope<HazardFeedPayload>("/api/magma", signal),
       fetchApiEnvelope<RoadConditionReport[]>("/api/reports", signal),
       fetchApiEnvelope<OsmFacilitiesPayload>(
         `/api/osm?studyAreaId=${encodeURIComponent(areaId)}`,
         signal
       ),
-      fetchApiEnvelope<{ orders: AidDispatchOrder[] }>("/api/dispatches", signal),
     ]);
+
+    const dispatchResult =
+      resolvedRole === "verifier"
+        ? await Promise.allSettled([
+            fetchApiEnvelope<{ orders: AidDispatchOrder[] }>("/api/dispatches", signal),
+          ]).then(([res]) => res)
+        : null;
 
     if (signal?.aborted) return null;
 
-    return { magmaResult, reportsResult, osmResult, dispatchResult };
+    return { resolvedRole, magmaResult, reportsResult, osmResult, dispatchResult };
   }, []);
 
   const applyResults = useCallback(
     ({
+      resolvedRole,
       magmaResult,
       reportsResult,
       osmResult,
       dispatchResult,
     }: NonNullable<Awaited<ReturnType<typeof fetchAll>>>) => {
+      setUserRole(resolvedRole);
       const errors: SourceError[] = [];
       if (magmaResult.status === "fulfilled") {
         setFeed(magmaResult.value.data);
@@ -262,7 +283,9 @@ export default function DashboardPage() {
         });
       }
 
-      if (dispatchResult.status === "fulfilled") {
+      if (resolvedRole !== "verifier") {
+        setDispatches(null);
+      } else if (dispatchResult?.status === "fulfilled") {
         setDispatches(dispatchResult.value.data.orders);
       }
 
@@ -466,7 +489,13 @@ export default function DashboardPage() {
         {loading && !feed ? (
           <StatCardsSkeleton />
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+          <div
+            className={`grid gap-2.5 ${
+              userRole === "verifier"
+                ? "grid-cols-2 xl:grid-cols-4"
+                : "grid-cols-1 sm:grid-cols-3"
+            }`}
+          >
             <Link
               href="/hazards"
               className="flex items-center justify-between rounded-lg border border-slate-200 border-l-4 border-l-[#2563EB] bg-white px-3.5 py-2.5 transition hover:border-blue-300"
@@ -486,22 +515,24 @@ export default function DashboardPage() {
               </span>
             </Link>
 
-            <Link
-              href="/dispatch"
-              className="flex items-center justify-between rounded-lg border border-slate-200 border-l-4 border-l-orange-600 bg-white px-3.5 py-2.5 transition hover:border-blue-300"
-            >
-              <div className="min-w-0">
-                <p className="font-mono text-[10px] font-semibold uppercase text-slate-500">
-                  Notifikasi Dinas
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-slate-600">
-                  Distribusi bantuan aktif
-                </p>
-              </div>
-              <span className="ml-2 font-mono text-xl font-bold tabular-nums text-[#101D35]">
-                {activeDispatchCount ?? "-"}
-              </span>
-            </Link>
+            {userRole === "verifier" && (
+              <Link
+                href="/dispatch"
+                className="flex items-center justify-between rounded-lg border border-slate-200 border-l-4 border-l-orange-600 bg-white px-3.5 py-2.5 transition hover:border-blue-300"
+              >
+                <div className="min-w-0">
+                  <p className="font-mono text-[10px] font-semibold uppercase text-slate-500">
+                    Notifikasi Dinas
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-600">
+                    Distribusi bantuan aktif
+                  </p>
+                </div>
+                <span className="ml-2 font-mono text-xl font-bold tabular-nums text-[#101D35]">
+                  {activeDispatchCount ?? "-"}
+                </span>
+              </Link>
+            )}
 
             <Link
               href="/geotrust"
@@ -672,8 +703,8 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* 4. ROAD CONDITION REPORTS + ACTIVE AGENCY AID DISPATCH */}
-      <section className="grid gap-3 xl:grid-cols-2">
+      {/* 4. ROAD CONDITION REPORTS + ACTIVE AGENCY AID DISPATCH (VERIFIER ONLY) */}
+      <section className={`grid gap-3 ${userRole === "verifier" ? "xl:grid-cols-2" : ""}`}>
         {/* Recent Road Condition Reports (GeoTrust) */}
         <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
@@ -736,70 +767,72 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Agency Dispatch Compact List */}
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-            <div>
-              <h2 className="text-sm font-bold text-[#101D35]">
-                Distribusi Bantuan &amp; Notifikasi Dinas
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Pengerahan bantuan aktif yang terhubung ke rute GeoRoute.
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-3 text-xs font-semibold">
-              <Link href="/dispatch" className="text-[#2563EB] hover:underline">
-                Kelola Distribusi ↗
-              </Link>
-            </div>
-          </div>
-
-          <div className="mt-2">
-            {loading && dispatches === null ? (
-              <TableSkeleton rows={3} />
-            ) : dispatches === null ? (
-              <EmptyState
-                title="Data distribusi dinas belum tersedia"
-                description="Coba muat ulang untuk memeriksa notifikasi pengerahan dinas."
-              />
-            ) : activeDispatches.length === 0 ? (
-              <EmptyState title="Belum ada notifikasi distribusi aktif" />
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {activeDispatches.map((order) => (
-                  <div
-                    key={order.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-[#101D35]">
-                        <span className="mr-1.5 rounded bg-[#EEF4FC] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#173B75]">
-                          {order.agencyCode.toUpperCase()}
-                        </span>
-                        {order.affectedArea}
-                      </p>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-600">
-                        {order.aidPackage} ·{" "}
-                        <span className="font-mono text-[10px] text-slate-500">
-                          {order.hazardTitle}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <StatusBadge status={order.status} />
-                      <Link
-                        href={`/georoute?destLat=${order.coordinate.lat}&destLng=${order.coordinate.lng}`}
-                        className="rounded border border-slate-300 px-2 py-0.5 text-[10px] font-semibold text-[#101D35] hover:bg-[#EEF4FC]"
-                      >
-                        Rute ↗
-                      </Link>
-                    </div>
-                  </div>
-                ))}
+        {/* Agency Dispatch Compact List (Verifier Only) */}
+        {userRole === "verifier" && (
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#101D35]">
+                  Distribusi Bantuan &amp; Notifikasi Dinas
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Pengerahan bantuan aktif yang terhubung ke rute GeoRoute.
+                </p>
               </div>
-            )}
+              <div className="flex shrink-0 items-center gap-3 text-xs font-semibold">
+                <Link href="/dispatch" className="text-[#2563EB] hover:underline">
+                  Kelola Distribusi ↗
+                </Link>
+              </div>
+            </div>
+
+            <div className="mt-2">
+              {loading && dispatches === null ? (
+                <TableSkeleton rows={3} />
+              ) : dispatches === null ? (
+                <EmptyState
+                  title="Data distribusi dinas belum tersedia"
+                  description="Coba muat ulang untuk memeriksa notifikasi pengerahan dinas."
+                />
+              ) : activeDispatches.length === 0 ? (
+                <EmptyState title="Belum ada notifikasi distribusi aktif" />
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {activeDispatches.map((order) => (
+                    <div
+                      key={order.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-[#101D35]">
+                          <span className="mr-1.5 rounded bg-[#EEF4FC] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#173B75]">
+                            {order.agencyCode.toUpperCase()}
+                          </span>
+                          {order.affectedArea}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-600">
+                          {order.aidPackage} ·{" "}
+                          <span className="font-mono text-[10px] text-slate-500">
+                            {order.hazardTitle}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <StatusBadge status={order.status} />
+                        <Link
+                          href={`/georoute?destLat=${order.coordinate.lat}&destLng=${order.coordinate.lng}`}
+                          className="rounded border border-slate-300 px-2 py-0.5 text-[10px] font-semibold text-[#101D35] hover:bg-[#EEF4FC]"
+                        >
+                          Rute ↗
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </section>
     </div>
   );

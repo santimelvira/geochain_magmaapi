@@ -557,8 +557,26 @@ apiRouter.post("/routing", async (req: Request, res: Response) => {
   }
 });
 
-// Aid Dispatch & Agency Notifications (Auto-Dispatch berbasis MAGMA + Manual Pusdalops)
+// Aid Dispatch & Agency Notifications (Khusus Verifikator Pusdalops)
 apiRouter.get("/dispatches", async (req: Request, res: Response) => {
+  const user = getRequestUser(req);
+  if (!user) {
+    res.status(401).json({
+      success: false,
+      data: null,
+      error: "Silakan login sebagai Verifikator Pusdalops terlebih dahulu.",
+    });
+    return;
+  }
+  if (!hasRole(user, ["verifier"])) {
+    res.status(403).json({
+      success: false,
+      data: null,
+      error: "Akses ditolak. Fitur Distribusi Dinas hanya tersedia untuk peran Verifikator Pusdalops.",
+    });
+    return;
+  }
+
   const agencyFilter = typeof req.query.agency === "string" ? req.query.agency.trim() : "";
   const statusFilter = typeof req.query.status === "string" ? req.query.status.trim() : "";
   const shouldSync = req.query.sync !== "false";
@@ -610,11 +628,19 @@ apiRouter.get("/dispatches", async (req: Request, res: Response) => {
 
 apiRouter.post("/dispatches", async (req: Request, res: Response) => {
   const user = getRequestUser(req);
-  if (!hasRole(user, ["officer", "verifier"])) {
+  if (!user) {
     res.status(401).json({
       success: false,
       data: null,
-      error: "Autentikasi petugas atau verifikator diperlukan untuk mengirim instruksi bantuan.",
+      error: "Silakan login sebagai Verifikator Pusdalops terlebih dahulu.",
+    });
+    return;
+  }
+  if (!hasRole(user, ["verifier"])) {
+    res.status(403).json({
+      success: false,
+      data: null,
+      error: "Akses ditolak. Hanya Verifikator Pusdalops yang dapat mengirim instruksi bantuan dinas.",
     });
     return;
   }
@@ -643,11 +669,19 @@ apiRouter.post("/dispatches", async (req: Request, res: Response) => {
 
 apiRouter.patch("/dispatches/:id", async (req: Request, res: Response) => {
   const user = getRequestUser(req);
-  if (!hasRole(user, ["officer", "verifier"])) {
+  if (!user) {
     res.status(401).json({
       success: false,
       data: null,
-      error: "Autentikasi petugas atau verifikator diperlukan untuk memperbarui status bantuan.",
+      error: "Silakan login sebagai Verifikator Pusdalops terlebih dahulu.",
+    });
+    return;
+  }
+  if (!hasRole(user, ["verifier"])) {
+    res.status(403).json({
+      success: false,
+      data: null,
+      error: "Akses ditolak. Hanya Verifikator Pusdalops yang dapat memperbarui status distribusi bantuan.",
     });
     return;
   }

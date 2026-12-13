@@ -414,9 +414,9 @@ export default function LandingPage() {
                 Tim Pengembang
               </p>
               <ul className="mt-2 space-y-1 text-xs leading-5 text-blue-100/75">
-                <li>Melpi (Frontend &amp; UI)</li>
-                <li>Adnan (Backend &amp; Deploy)</li>
-                <li>Yuli (GIS &amp; Logika Sistem)</li>
+                <li>Melpi</li>
+                <li>Adnan</li>
+                <li>Yuli</li>
               </ul>
             </div>
           </div>

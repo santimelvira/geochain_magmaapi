@@ -8,7 +8,6 @@ import type { SessionUser } from "@/types";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/dispatch", label: "Distribusi Dinas" },
   { href: "/map", label: "Peta Bencana" },
   { href: "/hazards", label: "Kejadian" },
   { href: "/georoute", label: "GeoRoute" },
@@ -103,17 +102,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
             {user?.role === "verifier" && (
-              <Link
-                href="/verification"
-                aria-current={isActiveRoute(pathname, "/verification") ? "page" : undefined}
-                className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
-                  isActiveRoute(pathname, "/verification")
-                    ? "bg-[#EEF4FC] text-[#2563EB]"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-[#101D35]"
-                }`}
-              >
-                Verifikasi
-              </Link>
+              <>
+                <Link
+                  href="/dispatch"
+                  aria-current={isActiveRoute(pathname, "/dispatch") ? "page" : undefined}
+                  className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                    isActiveRoute(pathname, "/dispatch")
+                      ? "bg-[#EEF4FC] text-[#2563EB]"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-[#101D35]"
+                  }`}
+                >
+                  Distribusi Dinas
+                </Link>
+                <Link
+                  href="/verification"
+                  aria-current={isActiveRoute(pathname, "/verification") ? "page" : undefined}
+                  className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                    isActiveRoute(pathname, "/verification")
+                      ? "bg-[#EEF4FC] text-[#2563EB]"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-[#101D35]"
+                  }`}
+                >
+                  Verifikasi
+                </Link>
+              </>
             )}
           </nav>
 
@@ -215,20 +227,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
             {user?.role === "verifier" && (
-              <li>
-                <Link
-                  href="/verification"
-                  onClick={() => setMobileOpen(false)}
-                  aria-current={isActiveRoute(pathname, "/verification") ? "page" : undefined}
-                  className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                    isActiveRoute(pathname, "/verification")
-                      ? "bg-[#EEF4FC] text-[#2563EB]"
-                      : "text-slate-700 hover:bg-slate-100 hover:text-[#101D35]"
-                  }`}
-                >
-                  Verifikasi
-                </Link>
-              </li>
+              <>
+                <li>
+                  <Link
+                    href="/dispatch"
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={isActiveRoute(pathname, "/dispatch") ? "page" : undefined}
+                    className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                      isActiveRoute(pathname, "/dispatch")
+                        ? "bg-[#EEF4FC] text-[#2563EB]"
+                        : "text-slate-700 hover:bg-slate-100 hover:text-[#101D35]"
+                    }`}
+                  >
+                    Distribusi Dinas
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/verification"
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={isActiveRoute(pathname, "/verification") ? "page" : undefined}
+                    className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                      isActiveRoute(pathname, "/verification")
+                        ? "bg-[#EEF4FC] text-[#2563EB]"
+                        : "text-slate-700 hover:bg-slate-100 hover:text-[#101D35]"
+                    }`}
+                  >
+                    Verifikasi
+                  </Link>
+                </li>
+              </>
             )}
             <li>
               <Link
