@@ -19,7 +19,7 @@ export function PageHeader({ eyebrow, title, description, action }: PageHeaderPr
         <h1 className="text-xl font-extrabold tracking-tight text-[#101D35] sm:text-2xl lg:text-3xl">{title}</h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">{description}</p>
       </div>
-      {action && <div className="flex shrink-0 items-center">{action}</div>}
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </header>
   );
 }

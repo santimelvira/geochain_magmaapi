@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDownUp,
   AlertOctagon,
@@ -96,9 +96,32 @@ function GeoRouteContent() {
   const [attribution, setAttribution] = useState<DataAttribution | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const routeAbortRef = useRef<AbortController | null>(null);
 
   const calculateRoute = useCallback(
-    async (oLat: number, oLng: number, dLat: number, dLng: number, mission: EmergencyMissionType, avoid: boolean) => {
+    async (
+      oLat: number,
+      oLng: number,
+      dLat: number,
+      dLng: number,
+      mission: EmergencyMissionType,
+      avoid: boolean,
+      externalSignal?: AbortSignal
+    ) => {
+      routeAbortRef.current?.abort();
+      const controller = new AbortController();
+      routeAbortRef.current = controller;
+
+      const onExternalAbort = () => controller.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          controller.abort();
+          return;
+        }
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+
+      const signal = controller.signal;
       setLoading(true);
       setError(null);
       setPlan(null);
@@ -119,12 +142,14 @@ function GeoRouteContent() {
       ) {
         setError("Periksa koordinat asal dan tujuan; lintang harus -90 hingga 90 dan bujur -180 hingga 180.");
         setLoading(false);
+        externalSignal?.removeEventListener("abort", onExternalAbort);
         return;
       }
       try {
         const res = await fetch("/api/routing", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal,
           body: JSON.stringify({
             origin: { lat: Number(oLat), lng: Number(oLng) },
             destination: { lat: Number(dLat), lng: Number(dLng) },
@@ -132,8 +157,12 @@ function GeoRouteContent() {
             avoidVerifiedClosures: avoid,
           }),
         });
+        if (signal.aborted) return;
         const json = await res.json();
+        if (signal.aborted) return;
         if (!res.ok || !json.success) {
+          setPlan(null);
+          setSelectedRouteId(null);
           setError(json.error || "Gagal menghitung rute.");
         } else {
           setPlan(json.data);
@@ -144,16 +173,20 @@ function GeoRouteContent() {
           setSelectedRouteId(preferredRoute?.id ?? null);
           if (json.attribution) setAttribution(json.attribution);
         }
-      } catch {
+      } catch (err) {
+        if (signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
+        setPlan(null);
         setError("Gagal menghubungi layanan routing GEOCHAIN.");
       } finally {
-        setLoading(false);
+        externalSignal?.removeEventListener("abort", onExternalAbort);
+        if (!signal.aborted) setLoading(false);
       }
     },
     []
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     const oLat = preset.defaultOrigin.coordinate.lat;
     const oLng = preset.defaultOrigin.coordinate.lng;
     const hasQueryDest =
@@ -166,7 +199,8 @@ function GeoRouteContent() {
     const dLng = hasQueryDest ? Number(qDestLng) : preset.defaultDestination.coordinate.lng;
     // This initial effect starts the route request; subsequent preset changes run from the select handler.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    calculateRoute(oLat, oLng, dLat, dLng, missionType, avoidVerified);
+    void calculateRoute(oLat, oLng, dLat, dLng, missionType, avoidVerified, controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -236,9 +270,6 @@ function GeoRouteContent() {
     ...(feed?.earthquakes ?? []),
     ...(feed?.groundMovements ?? []),
   ];
-  const routesForMap = plan?.routes.filter(
-    (route) => route.id === selectedRouteId
-  ) ?? [];
 
   return (
     <div className="space-y-5">
@@ -270,6 +301,15 @@ function GeoRouteContent() {
       />
 
       <AttributionBanner attribution={attribution} compact />
+
+      {feed?.failedFeeds && feed.failedFeeds.length > 0 && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950"
+        >
+          Sebagian data MAGMA gagal dimuat. Daftar kejadian mungkin tidak lengkap.
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-12">
         <form
@@ -465,7 +505,8 @@ function GeoRouteContent() {
               zoom={11}
               hazards={hazards}
               reports={reports}
-              routes={routesForMap}
+              routes={plan?.routes ?? []}
+              selectedRouteId={selectedRouteId}
               selectedOrigin={{ lat: originLat, lng: originLng }}
               selectedDestination={{ lat: destLat, lng: destLng }}
               onMapClick={handleMapClick}
@@ -497,15 +538,38 @@ function GeoRouteContent() {
               description="Layanan routing tidak mengembalikan koridor untuk pasangan titik ini. Periksa titik atau coba lagi."
             />
           ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {plan.routes.map((rt) => {
               const theme = getRouteCardTheme(rt.routeStatus);
-              const isSelected = rt.id === selectedRouteId;
+              const fastest = plan.routes[0];
+              const diffMin = fastest ? rt.durationMin - fastest.durationMin : 0;
+              const diffKm = fastest ? Number((rt.distanceKm - fastest.distanceKm).toFixed(1)) : 0;
+              const tradeoffNote =
+                rt.routeStatus === "affected_damaged"
+                  ? "Memotong hambatan jalan terverifikasi — jangan dilalui sebelum ada pembukaan resmi."
+                  : rt.id === fastest?.id
+                    ? rt.warnings.length > 0
+                      ? `Rute tercepat, namun memiliki ${rt.warnings.length} peringatan kewaspadaan pada koridor.`
+                      : "Rute tercepat dengan tingkat paparan paling rendah pada data saat ini."
+                    : `${diffMin >= 0 ? `+${diffMin}` : diffMin} menit (${diffKm >= 0 ? `+${diffKm}` : diffKm} km) dibanding rute utama · ${
+                        rt.warnings.length < (fastest?.warnings.length ?? 0)
+                          ? "peringatan risiko paparan lebih sedikit."
+                          : rt.warnings.length === 0
+                            ? "bebas peringatan penutupan terverifikasi."
+                            : `${rt.warnings.length} catatan kewaspadaan pada koridor.`
+                      }`;
+              const impactBadge =
+                rt.impactLevel === "tinggi"
+                  ? { text: "Potensi Dampak: Tinggi", cls: "bg-red-100 text-red-900 border-red-200" }
+                  : rt.impactLevel === "sedang"
+                    ? { text: "Potensi Dampak: Sedang", cls: "bg-amber-100 text-amber-900 border-amber-200" }
+                    : { text: "Potensi Dampak: Rendah", cls: "bg-emerald-100 text-emerald-900 border-emerald-200" };
+              const isSelected = selectedRouteId === rt.id;
               return (
                 <article
                   key={rt.id}
                   className={`rounded-2xl p-5 shadow-sm transition ${theme.cardClass} ${
-                    isSelected ? "ring-2 ring-blue-500 ring-offset-2" : ""
+                    isSelected ? "ring-2 ring-slate-900 ring-offset-2" : ""
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -541,14 +605,45 @@ function GeoRouteContent() {
 
                   <h3 className="mt-3 text-sm font-bold text-slate-900">{rt.label}</h3>
 
-                  <div className={`mt-1.5 flex gap-5 text-sm font-bold ${theme.metricClass}`}>
+                  <div className={`mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold ${theme.metricClass}`}>
                     <span>Jarak: {rt.distanceKm} km</span>
                     <span>Estimasi: ~{rt.durationMin} menit</span>
+                    <span>Warning: {rt.warnings.length}</span>
                   </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                    <span className={`rounded-md border px-2 py-0.5 font-semibold ${impactBadge.cls}`}>
+                      {impactBadge.text}
+                    </span>
+                    {rt.terrainProfile?.available && (
+                      <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700">
+                        Elevasi: {rt.terrainProfile.minElevationM}–{rt.terrainProfile.maxElevationM} mdpl ·
+                        Lereng maks {rt.terrainProfile.maxSlopePct}%
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-2 rounded-lg bg-slate-900/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-700">
+                    <strong>Perbandingan:</strong> {tradeoffNote}
+                  </p>
 
                   <p className="mt-2 text-xs leading-relaxed text-slate-700">
                     {rt.advisorySummary}
                   </p>
+
+                  {rt.routeStatus !== "affected_damaged" && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRouteId(rt.id)}
+                      className={`mt-3 w-full rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
+                        isSelected
+                          ? "bg-slate-900 text-white"
+                          : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {isSelected ? "✓ Rute Operasional Dipilih" : "Pilih Sebagai Rute Operasional"}
+                    </button>
+                  )}
 
                   {rt.warnings.length > 0 ? (
                     <div className="mt-3.5 space-y-2">

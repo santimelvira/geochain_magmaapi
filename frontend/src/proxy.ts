@@ -63,6 +63,7 @@ export const config = {
   matcher: [
     "/login",
     "/dashboard/:path*",
+    "/dispatch/:path*",
     "/map/:path*",
     "/georoute/:path*",
     "/geotrust/:path*",

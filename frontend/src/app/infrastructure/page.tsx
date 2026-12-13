@@ -127,13 +127,13 @@ export default function InfrastructurePage() {
           className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${
             osm.isFallback
               ? "border-amber-300 bg-amber-50 text-amber-950"
-              : "border-blue-200 bg-blue-50 text-blue-950"
+              : "border-emerald-200 bg-emerald-50/70 text-emerald-950"
           }`}
         >
           {osm.isFallback ? (
             <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           ) : (
-            <Database aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+            <Database aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
           )}
           <div className="min-w-0">
             <p className="text-xs font-bold">
@@ -142,7 +142,11 @@ export default function InfrastructurePage() {
                 : "Data fasilitas dari OpenStreetMap (Overpass)"}
             </p>
             <p className="mt-1 break-words text-[11px] leading-5">
-              Sumber: {osm.source}
+              Sumber: <strong>{osm.source}</strong> · Total <strong>{osm.facilities.length}</strong>{" "}
+              titik terdata
+              {osm.isFallback
+                ? " (data cadangan lokal karena Overpass API sedang tidak terjangkau — bukan data live terverifikasi)."
+                : " (data langsung OpenStreetMap, sudah dideduplikasi spasial)."}
             </p>
             <p className="inline-flex flex-wrap items-center gap-1 text-[11px] leading-5">
               <Clock3 aria-hidden="true" className="h-3 w-3" />
@@ -167,6 +171,7 @@ export default function InfrastructurePage() {
             ["hospital", "Rumah Sakit"],
             ["clinic", "Puskesmas / Klinik"],
             ["fire_station", "Pemadam Kebakaran"],
+            ["police", "Pos Kepolisian"],
             ["shelter", "Posko / Pengungsian"],
           ].map(([key, label]) => (
             <button

@@ -1,5 +1,14 @@
-import { MAGMA_ATTRIBUTION_SOURCE, MAGMA_DISCLAIMER, MAGMA_OFFICIAL_URL } from "@/constants/attribution";
+"use client";
+
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
+import {
+  MAGMA_ATTRIBUTION_SOURCE,
+  MAGMA_DISCLAIMER,
+  MAGMA_OFFICIAL_URL,
+  STUDY_AREA_PRESETS,
+} from "@/constants/attribution";
+import type { SessionUser } from "@/types";
 
 const OPEN_SOURCE_COMPONENTS = [
   { name: "Next.js (frontend/)", version: "16.x", role: "Frontend Web App & API Proxy Rewrite", license: "MIT" },
@@ -17,6 +26,25 @@ const OPEN_SOURCE_COMPONENTS = [
 ];
 
 export default function SettingsPage() {
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/login", { cache: "no-store", signal: controller.signal })
+      .then((r) => r.json())
+      .then((json: { data?: { user?: SessionUser | null } }) => {
+        setUser(json.data?.user ?? null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setUser(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSessionLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -24,12 +52,47 @@ export default function SettingsPage() {
         title="Pengaturan, Transparansi Data &amp; Lisensi Open-Source"
         description={
           <>
-            Ringkasan kepatuhan teknis, keamanan akses API MAGMA, atribusi data, dan daftar komponen
-            perangkat lunak terbuka GEOCHAIN (arsitektur terpisah <code>frontend/</code> &amp;{" "}
+            Informasi profil sesi aktif, daftar koridor area studi, kepatuhan teknis keamanan API
+            MAGMA, atribusi data, dan daftar komponen perangkat lunak terbuka GEOCHAIN (versi{" "}
+            <strong>0.1.0</strong> · arsitektur terpisah <code>frontend/</code> &amp;{" "}
             <code>backend/</code>).
           </>
         }
       />
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="space-y-2 rounded-2xl border border-blue-100 bg-white p-5 text-xs shadow-sm shadow-blue-900/5">
+          <h2 className="text-sm font-bold text-[#101D35]">Profil Pengguna &amp; Sesi Aktif</h2>
+          {sessionLoading ? (
+            <p className="text-slate-500">Memuat informasi sesi pengguna...</p>
+          ) : user ? (
+            <dl className="grid grid-cols-[110px_1fr] gap-y-1.5 text-slate-700">
+              <dt className="font-semibold text-slate-500">Nama</dt>
+              <dd className="font-semibold text-[#101D35]">{user.name}</dd>
+              <dt className="font-semibold text-slate-500">Email</dt>
+              <dd>{user.email}</dd>
+              <dt className="font-semibold text-slate-500">Peran</dt>
+              <dd>{user.role === "verifier" ? "Verifikator Pusdalops" : "Petugas Lapangan"}</dd>
+              <dt className="font-semibold text-slate-500">Instansi</dt>
+              <dd>{user.agency}</dd>
+            </dl>
+          ) : (
+            <p className="text-slate-500">Sesi petugas belum aktif atau tidak tersedia.</p>
+          )}
+        </section>
+
+        <section className="space-y-2 rounded-2xl border border-blue-100 bg-white p-5 text-xs shadow-sm shadow-blue-900/5">
+          <h2 className="text-sm font-bold text-[#101D35]">Area Studi Aktif &amp; Versi Aplikasi</h2>
+          <p className="text-slate-600">
+            Area studi default: <strong>{STUDY_AREA_PRESETS[0].name}</strong> (
+            {STUDY_AREA_PRESETS[0].province}). Tersedia <strong>{STUDY_AREA_PRESETS.length}</strong>{" "}
+            koridor area studi terkendali untuk query OpenStreetMap Overpass.
+          </p>
+          <p className="text-slate-500">
+            Versi platform: <code>GEOCHAIN v0.1.0</code> (Next.js 16 + Express 5 + Turf.js)
+          </p>
+        </section>
+      </div>
 
       <section className="space-y-2 rounded-2xl border border-blue-100 bg-white p-5 text-xs shadow-sm shadow-blue-900/5">
         <h2 className="text-sm font-bold text-[#101D35]">Atribusi &amp; Batasan Sistem</h2>

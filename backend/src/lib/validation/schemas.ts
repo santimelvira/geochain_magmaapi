@@ -51,3 +51,19 @@ export const locationLookupSchema = z.object({
 export const osmQuerySchema = z.object({
   studyAreaId: z.string().trim().min(2).max(64).default("merapi-diy-jateng"),
 });
+
+export const createAidDispatchSchema = z.object({
+  affectedArea: z.string().trim().min(3, "Nama desa/wilayah terdampak minimal 3 karakter").max(160),
+  hazardTitle: z.string().trim().min(3, "Nama kejadian minimal 3 karakter").max(160),
+  hazardCategory: z.enum(["volcano", "eruption", "earthquake", "tsunami", "ground_movement"]),
+  coordinate: indonesiaCoordinateSchema,
+  priority: z.enum(["Extreme", "Severe", "Moderate"]).default("Severe"),
+  agencyCode: z.enum(["bpbd", "dinkes", "dinsos", "pupr", "basarnas", "dishub"]),
+  aidPackage: z.string().trim().min(5, "Deskripsi paket bantuan minimal 5 karakter").max(300),
+  recommendedAction: z.string().trim().min(5, "Instruksi tindakan minimal 5 karakter").max(400),
+});
+
+export const updateAidDispatchStatusSchema = z.object({
+  toStatus: z.enum(["Notified", "Acknowledged", "En Route", "Delivered", "Cancelled"]),
+  note: z.string().trim().min(3, "Catatan progres wajib diisi").max(400),
+});

@@ -1,0 +1,418 @@
+[1mdiff --cc frontend/src/app/dashboard/page.tsx[m
+[1mindex f714381,8d6360f..0000000[m
+[1m--- a/frontend/src/app/dashboard/page.tsx[m
+[1m+++ b/frontend/src/app/dashboard/page.tsx[m
+[36m@@@ -3,27 -3,17 +3,36 @@@[m
+  import dynamic from "next/dynamic";[m
+  import Link from "next/link";[m
+  import { useCallback, useEffect, useMemo, useState } from "react";[m
+[32m++<<<<<<< HEAD[m
+[32m +import {[m
+[32m +  Activity,[m
+[32m +  AlertTriangle,[m
+[32m +  ArrowRight,[m
+[32m +  CheckCircle2,[m
+[32m +  ClipboardList,[m
+[32m +  RefreshCw,[m
+[32m +  ShieldAlert,[m
+[32m +} from "lucide-react";[m
+[32m +import { AttributionBanner } from "@/components/layout/AttributionBanner";[m
+[32m++=======[m
+[32m++>>>>>>> d28891805df6714a6835a720590c10d2bbf13c73[m
+  import { EmptyState, ErrorState } from "@/components/shared/DataState";[m
+[31m- import { PageHeader } from "@/components/shared/PageHeader";[m
+[31m- import { SectionHeader } from "@/components/shared/SectionHeader";[m
+  import { MapSkeleton, Skeleton, StatCardsSkeleton, TableSkeleton } from "@/components/shared/Skeletons";[m
+[31m- import { StatCard } from "@/components/shared/StatCard";[m
+  import { StatusBadge } from "@/components/shared/StatusBadge";[m
+[32m++<<<<<<< HEAD[m
+[32m +import { ScenarioDataBadge } from "@/components/shared/ScenarioDataBadge";[m
+[32m +import { ROAD_CATEGORY_LABELS, STUDY_AREA_PRESETS } from "@/constants/attribution";[m
+[32m++=======[m
+[32m+ import {[m
+[32m+   MAGMA_ATTRIBUTION_SOURCE,[m
+[32m+   MAGMA_OFFICIAL_URL,[m
+[32m+   STUDY_AREA_PRESETS,[m
+[32m+ } from "@/constants/attribution";[m
+[32m++>>>>>>> d28891805df6714a6835a720590c10d2bbf13c73[m
+  import { fetchApiEnvelope, getErrorMessage } from "@/services/api";[m
+[32m +import { isScenarioReport } from "@/utils/reportData";[m
+  import type {[m
+[32m+   AidDispatchOrder,[m
+    DataAttribution,[m
+    HazardFeedPayload,[m
+    NormalizedHazardEvent,[m
+[36m@@@ -78,7 -190,18 +208,21 @@@[m [mfunction eventCategoryLabel(category: N[m
+    return labels[category];[m
+  }[m
+  [m
+[32m++<<<<<<< HEAD[m
+[32m++=======[m
+[32m+ function facilityCount([m
+[32m+   facilities: PublicFacility[] | undefined,[m
+[32m+   category: PublicFacility["category"][m
+[32m+ ): string {[m
+[32m+   return facilities[m
+[32m+     ? String(facilities.filter((facility) => facility.category === category).length)[m
+[32m+     : "-";[m
+[32m+ }[m
+[32m+ [m
+[32m++>>>>>>> d28891805df6714a6835a720590c10d2bbf13c73[m
+  export default function DashboardPage() {[m
+[32m+   const [studyAreaId, setStudyAreaId] = useState<string>(STUDY_AREA_PRESETS[0].id);[m
+[32m+   const [hazardFilter, setHazardFilter] = useState<HazardFilter>("all");[m
+    const [feed, setFeed] = useState<HazardFeedPayload | null>(null);[m
+    const [attribution, setAttribution] = useState<DataAttribution | null>(null);[m
+    const [reports, setReports] = useState<RoadConditionReport[] | null>(null);[m
+[36m@@@ -86,23 -210,26 +231,36 @@@[m
+    const [loading, setLoading] = useState(true);[m
+    const [sourceErrors, setSourceErrors] = useState<SourceError[]>([]);[m
+  [m
+[32m++<<<<<<< HEAD[m
+[32m +  const fetchAll = useCallback(async (signal?: AbortSignal) => {[m
+[32m +    const [magmaResult, reportsResult, osmResult] = await Promise.allSettled([[m
+[32m++=======[m
+[32m+   const studyArea = useMemo([m
+[32m+     () => STUDY_AREA_PRESETS.find((preset) => preset.id === studyAreaId) ?? STUDY_AREA_PRESETS[0],[m
+[32m+     [studyAreaId][m
+[32m+   );[m
+[32m+ [m
+[32m+   const loadAll = useCallback(async (areaId: string, signal?: AbortSignal) => {[m
+[32m+     setLoading(true);[m
+[32m+     setSourceErrors([]);[m
+[32m+     const [magmaResult, reportsResult, osmResult, dispatchResult] = await Promise.allSettled([[m
+[32m++>>>>>>> d28891805df6714a6835a720590c10d2bbf13c73[m
+        fetchApiEnvelope<HazardFeedPayload>("/api/magma", signal),[m
+        fetchApiEnvelope<RoadConditionReport[]>("/api/reports", signal),[m
+        fetchApiEnvelope<OsmFacilitiesPayload>([m
+[31m-         `/api/osm?studyAreaId=${encodeURIComponent(STUDY_AREA_PRESETS[0].id)}`,[m
+[32m+         `/api/osm?studyAreaId=${encodeURIComponent(areaId)}`,[m
+          signal[m
+        ),[m
+[32m+       fetchApiEnvelope<{ orders: AidDispatchOrder[] }>("/api/dispatches", signal),[m
+      ]);[m
+  [m
+[31m -    if (signal?.aborted) return;[m
+[32m +    if (signal?.aborted) return null;[m
+[32m +[m
+[32m +    return { magmaResult, reportsResult, osmResult };[m
+[32m +  }, []);[m
+  [m
+[32m +  const applyResults = useCallback([m
+[32m +    ({ magmaResult, reportsResult, osmResult }: NonNullable<Awaited<ReturnType<typeof fetchAll>>>) => {[m
+      const errors: SourceError[] = [];[m
+      if (magmaResult.status === "fulfilled") {[m
+        setFeed(magmaResult.value.data);[m
+[36m@@@ -132,86 -259,158 +290,224 @@@[m
+        });[m
+      }[m
+  [m
+[32m+     if (dispatchResult.status === "fulfilled") {[m
+[32m+       setDispatches(dispatchResult.value.data.orders);[m
+[32m+     }[m
+[32m+ [m
+      setSourceErrors(errors);[m
+      setLoading(false);[m
+[31m -  }, []);[m
+[32m +    },[m
+[32m +    [][m
+[32m +  );[m
+  [m
+    useEffect(() => {[m
+      const controller = new AbortController();[m
+[32m++<<<<<<< HEAD[m
+[32m +    void fetchAll(controller.signal).then((results) => {[m
+[32m +      if (results) applyResults(results);[m
+[32m +    });[m
+[32m +    return () => controller.abort();[m
+[32m +  }, [applyResults, fetchAll]);[m
+[32m +[m
+[32m +  function handleRefresh() {[m
+[32m +    setLoading(true);[m
+[32m +    setSourceErrors([]);[m
+[32m +    void fetchAll().then((results) => {[m
+[32m +      if (results) applyResults(results);[m
+[32m +    });[m
+[32m +  }[m
+[32m++=======[m
+[32m+     void loadAll(studyAreaId, controller.signal);[m
+[32m+     return () => controller.abort();[m
+[32m+   }, [loadAll, studyAreaId]);[m
+[32m++>>>>>>> d28891805df6714a6835a720590c10d2bbf13c73[m
+[32m+ [m
+[32m+   const prioritizedEvents = useMemo(() => getEvents(feed), [feed]);[m
+[32m+   const mapEvents = useMemo(() => getAllMapEvents(feed), [feed]);[m
+  [m
+[31m-   const events = useMemo(() => getEvents(feed), [feed]);[m
+[31m-   const recentEvents = events.slice(0, 4);[m
+[31m-   const recentReports = useMemo([m
+[32m+   const filteredEvents = useMemo(() => {[m
+[32m+     return prioritizedEvents[m
+[32m+       .filter((ev) => {[m
+[32m+         if (hazardFilter === "volcano") return ev.category === "volcano" || ev.category === "eruption";[m
+[32m+         if (hazardFilter === "seismic") return ev.category === "earthquake" || ev.category === "tsunami";[m
+[32m+         if (hazardFilter === "landslide") return ev.category === "ground_movement";[m
+[32m+         return true;[m
+[32m+       })[m
+[32m+       .slice(0, 12);[m
+[32m+   }, [prioritizedEvents, hazardFilter]);[m
+[32m+ [m
+[32m+   const severityCounts = useMemo(() => {[m
+[32m+     const counts: Record<CapSeverity, number> = { Extreme: 0, Severe: 0, Moderate: 0, Minor: 0 };[m
+[32m+     for (const ev of prioritizedEvents) {[m
+[32m+       counts[classifyCapAlert(ev).severity] += 1;[m
+[32m+     }[m
+[32m+     return counts;[m
+[32m+   }, [prioritizedEvents]);[m
+[32m+ [m
+[32m+   const activeDispatches = useMemo([m
+      () =>[m
+[31m-       [...(reports ?? [])][m
+[31m-         .sort((a, b) => Date.parse(b.reportedAt) - Date.parse(a.reportedAt))[m
+[31m-         .slice(0, 5),[m
+[31m-     [reports][m
+[32m+       (dispatches ?? [])[m
+[32m+         .filter((d) => d.status !== "Delivered" && d.status !== "Cancelled")[m
+[32m+         .slice(0, 4),[m
+[32m+     [dispatches][m
+    );[m
+[32m++<<<<<<< HEAD[m
+[32m +  const scenarioReportCount = reports?.filter(isScenarioReport).length ?? 0;[m
+[32m +  const verifiedCount = reports?.filter((report) => report.status === "Verified").length;[m
+[32m +  const inspectionCount = reports?.filter([m
+[32m +    (report) => report.status === "Pending" || report.status === "Needs Confirmation"[m
+[32m +  ).length;[m
+[32m +  const studyArea = STUDY_AREA_PRESETS[0];[m
+[32m +[m
+[32m +  return ([m
+[32m +    <div className="space-y-6">[m
+[32m +      <PageHeader[m
+[32m +        eyebrow="Overview · Emergency Operations"[m
+[32m +        title="Dashboard Komando Tanggap Darurat"[m
+[32m +        description="Pantau kejadian geologi, laporan akses, dan fasilitas dari data yang tersedia. Informasi ini mendukung keputusan petugas dan bukan jaminan keselamatan rute."[m
+[32m +        action={[m
+[32m +          <button[m
+[32m +            type="button"[m
+[32m +            onClick={handleRefresh}[m
+[32m +            disabled={loading}[m
+[32m +            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"[m
+[32m +          >[m
+[32m +            <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />[m
+[32m +            Muat ulang[m
+[32m +          </button>[m
+[32m +        }[m
+[32m +      />[m
+[32m++=======[m
+[32m+ [m
+[32m+   const activeDispatchCount =[m
+[32m+     dispatches?.filter((d) => d.status !== "Delivered" && d.status !== "Cancelled").length ?? null;[m
+[32m+   const verifiedCount = reports?.filter((r) => r.status === "Verified").length ?? null;[m
+[32m+ [m
+[32m+   const highProximityCount =[m
+[32m+     osm?.facilities.filter((f) => f.exposureLevel === "high_proximity").length ?? null;[m
+[32m+   const watchProximityCount =[m
+[32m+     osm?.facilities.filter((f) => f.exposureLevel === "watch").length ?? null;[m
+[32m+ [m
+[32m+   return ([m
+[32m+     <div className="space-y-3">[m
+[32m+       {/* 1. COMPACT COMMAND BAR + INTEGRATED PVMBG ATTRIBUTION */}[m
+[32m+       <header className="rounded-xl border border-slate-800 bg-[#101D35] px-4 py-3 text-white">[m
+[32m+         <div className="flex flex-wrap items-center justify-between gap-3">[m
+[32m+           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">[m
+[32m+             <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">[m
+[32m+               Dashboard Operasi Tanggap Darurat[m
+[32m+             </h1>[m
+[32m+             <span className="font-mono text-[10px] text-blue-200">[m
+[32m+               OASIS CAP v1.2 · ISO 22324 · WGS84[m
+[32m+             </span>[m
+[32m+           </div>[m
+[32m++>>>>>>> d28891805df6714a6835a720590c10d2bbf13c73[m
+  [m
+[31m-       <AttributionBanner attribution={attribution} />[m
+[32m+           <div className="flex flex-wrap items-center gap-2">[m
+[32m+             <label htmlFor="dashboard-study-area" className="sr-only">[m
+[32m+               Pilih area studi[m
+[32m+             </label>[m
+[32m+             <select[m
+[32m+               id="dashboard-study-area"[m
+[32m+               value={studyAreaId}[m
+[32m+               onChange={(e) => setStudyAreaId(e.target.value)}[m
+[32m+               className="h-8 rounded-md border border-white/20 bg-[#173B75] px-2.5 text-xs font-semibold text-white focus:border-blue-300 focus:outline-none"[m
+[32m+             >[m
+[32m+               {STUDY_AREA_PRESETS.map((preset) => ([m
+[32m+                 <option key={preset.id} value={preset.id} className="bg-[#101D35] text-white">[m
+[32m+                   {preset.name}[m
+[32m+                 </option>[m
+[32m+               ))}[m
+[32m+             </select>[m
+[32m+ [m
+[32m+             <button[m
+[32m+               type="button"[m
+[32m+               onClick={() => void loadAll(studyAreaId)}[m
+[32m+               disabled={loading}[m
+[32m+               className="inline-flex h-8 items-center justify-center rounded-md bg-white px-3 text-xs font-semibold text-[#101D35] transition hover:bg-blue-50 disabled:opacity-60"[m
+[32m+             >[m
+[32m+               {loading ? "Memuat..." : "Muat Ulang"}[m
+[32m+             </button>[m
+[32m+           </div>[m
+[32m+         </div>[m
+[32m+ [m
+[32m+         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/15 pt-2 text-[11px]">[m
+[32m+           <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">[m
+[32m+             <span className="h-2 w-2 rounded-full bg-red-500" aria-hidden="true" />[m
+[32m+             Extreme <strong>{feed ? severityCounts.Extreme : "-"}</strong>[m
+[32m+           </span>[m
+[32m+           <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">[m
+[32m+             <span className="h-2 w-2 rounded-full bg-orange-500" aria-hidden="true" />[m
+[32m+             Severe <strong>{feed ? severityCounts.Severe : "-"}</strong>[m
+[32m+           </span>[m
+[32m+           <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">[m
+[32m+             <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />[m
+[32m+             Moderate <strong>{feed ? severityCounts.Moderate : "-"}</strong>[m
+[32m+           </span>[m
+[32m+ [m
+[32m+           <span className="text-white/30">|</span>[m
+[32m+ [m
+[32m+           <span className="text-blue-100">[m
+[32m+             Sumber:{" "}[m
+[32m+             <a[m
+[32m+               href={attribution?.officialPortalUrl ?? MAGMA_OFFICIAL_URL}[m
+[32m+               target="_blank"[m
+[32m+               rel="noopener noreferrer"[m
+[32m+               className="font-semibold text-white underline-offset-2 hover:underline"[m
+[32m+             >[m
+[32m+               {attribution?.source ?? MAGMA_ATTRIBUTION_SOURCE} ↗[m
+[32m+             </a>[m
+[32m+           </span>[m
+[32m+ [m
+[32m+           {attribution?.isStale && ([m
+[32m+             <span className="rounded bg-amber-400 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#101D35]">[m
+[32m+               CACHE KEDALUWARSA[m
+[32m+             </span>[m
+[32m+           )}[m
+[32m+ [m
+[32m+           <span className="ml-auto font-mono text-[10px] text-blue-200">[m
+[32m+             Update: {formatWib(attribution?.fetchedAt)}[m
+[32m+           </span>[m
+[32m+         </div>[m
+[32m+       </header>[m
+[32m+ [m
+[32m+       {feed?.failedFeeds && feed.failedFeeds.length > 0 && ([m
+[32m+         <div[m
+[32m+           role="status"[m
+[32m+           className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"[m
+[32m+         >[m
+[32m+           Sebagian feed MAGMA gagal dimuat ({feed.failedFeeds.join(", ")}).[m
+[32m+         </div>[m
+[32m+       )}[m
+  [m
+[32m +      {reports && scenarioReportCount > 0 && ([m
+[32m +        <div[m
+[32m +          role="status"[m
+[32m +          className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950"[m
+[32m +        >[m
+[32m +          <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />[m
+[32m +          <p>[m
+[32m +            <strong>{scenarioReportCount} laporan bertanda Data skenario.</strong> Angka ringkasan[m
+[32m +            mencakup data ini; laporan skenario juga ditandai pada daftar dan peta.[m
+[32m +          </p>[m
+[32m +        </div>[m
+[32m +      )}[m
+[32m +[m
+        {sourceErrors.length > 0 && ([m
+          <div className="space-y-2">[m
+[31m-           {sourceErrors.map((error) => ([m
+[32m+           {sourceErrors.map((err) => ([m
+              <ErrorState[m
+[32m++<<<<<<< HEAD[m
+[32m +              key={error.source}[m
+[32m +              title={`Data ${error.source} tidak tersedia`}[m
+[32m +              description={error.message}[m
+[32m +              onRetry={handleRefresh}[m
+[32m++=======[m
+[32m+               key={err.source}[m
+[32m+               title={`Data ${err.source} tidak tersedia`}[m
+[32m+               description={err.message}[m
+[32m+               onRetry={() => void loadAll(studyAreaId)}[m
+[32m++>>>>>>> d28891805df6714a6835a720590c10d2bbf13c73[m
+              />[m
+            ))}[m
+          </div>[m
+[36m@@@ -291,144 -538,206 +635,315 @@@[m
+                </div>[m
+              )}[m
+            </div>[m
+[31m-           <p className="mt-2 text-[11px] leading-5 text-slate-500">[m
+[31m-             Basemap © OpenStreetMap contributors. Kedekatan marker kejadian tidak membuktikan[m
+[31m-             kondisi kerusakan jalan.[m
+[31m-           </p>[m
+          </div>[m
+  [m
+[31m-         <div className="min-w-0 rounded-2xl border border-blue-100 bg-white p-4 shadow-sm shadow-blue-900/5 sm:p-5">[m
+[31m-           <SectionHeader[m
+[31m-             title="Ikhtisar kejadian terbaru"[m
+[31m-             description="Informasi resmi ditampilkan sesuai data sumber yang diterima."[m
+[31m-             action={[m
+[31m-               <Link href="/map" className="text-xs font-semibold text-blue-700 hover:text-blue-900">[m
+[31m-                 Peta <ArrowRight aria-hidden="true" className="inline h-3.5 w-3.5" />[m
+[31m-               </Link>[m
+[31m-             }[m
+[31m-           />[m
+[31m-           <div className="mt-4 space-y-3">[m
+[32m+         {/* Fixed-Height Scrollable CAP Alert Feed */}[m
+[32m+         <div className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-3.5">[m
+[32m+           <div className="flex items-center justify-between gap-2 pb-2">[m
+[32m+             <h2 className="text-sm font-bold text-[#101D35]">Peringatan Geologi (CAP)</h2>[m
+[32m+             <Link href="/hazards" className="text-xs font-semibold text-[#2563EB] hover:underline">[m
+[32m+               Semua ↗[m
+[32m+             </Link>[m
+[32m+           </div>[m
+[32m+ [m
+[32m+           <div className="flex flex-wrap gap-1 pb-2.5">[m
+[32m+             {([m
+[32m+               [[m
+[32m+                 ["all", "Semua"],[m
+[32m+                 ["volcano", "Gunung Api"],[m
+[32m+                 ["seismic", "Gempa/Tsunami"],[m
+[32m+                 ["landslide", "Longsor"],[m
+[32m+               ] as const[m
+[32m+             ).map(([key, label]) => ([m
+[32m+               <button[m
+[32m+                 key={key}[m
+[32m+                 type="button"[m
+[32m+                 onClick={() => setHazardFilter(key)}[m
+[32m+                 className={`rounded px-2 py-0.5 text-[11px] font-semibold transition ${[m
+[32m+                   hazardFilter === key[m
+[32m+                     ? "bg-[#101D35] text-white"[m
+[32m+                     : "bg-[#EEF4FC] text-[#173B75] hover:bg-blue-100"[m
+[32m+                 }`}[m
+[32m+               >[m
+[32m+                 {label}[m
+[32m+               </button>[m
+[32m+             ))}[m
+[32m+           </div>[m
+[32m+ [m
+[32m+           <div className="h-[306px] space-y-2 overflow-y-auto pr-1">[m
+              {loading && !feed ? ([m
+[31m-               <TableSkeleton rows={3} />[m
+[31m-             ) : sourceErrors.some((error) => error.source === "MAGMA") && !feed ? ([m
+[32m+               <TableSkeleton rows={4} />[m
+[32m+             ) : filteredEvents.length === 0 ? ([m
+                <EmptyState[m
+[31m-                 title="Data kejadian tidak tersedia"[m
+[31m-                 description="Coba muat ulang setelah layanan MAGMA dapat diakses."[m
+[31m-               />[m
+[31m-             ) : recentEvents.length === 0 ? ([m
+[31m-               <EmptyState[m
+[31m-                 title="Belum ada kejadian untuk ditampilkan"[m
+[31m-                 description="Feed yang diterima tidak berisi kejadian pada saat ini."[m
+[32m+                 title="Tidak ada kejadian pada filter ini"[m
+[32m+                 description="Pilih filter lain atau muat ulang feed."[m
+                />[m
+              ) : ([m
+[32m++<<<<<<< HEAD[m
+[32m +              recentEvents.map((event) => ([m
+[32m +                <Link[m
+[32m +                  key={`${event.category}-${event.id}`}[m
+[32m +                  href={`/hazards/${encodeURIComponent(event.id)}`}[m
+[32m +                  aria-label={`Lihat de

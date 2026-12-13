@@ -34,6 +34,7 @@ export function eventCategoryLabel(category: NormalizedHazardEvent["category"]):
     volcano: "Gunung Api",
     eruption: "Letusan Gunung Api (VEN)",
     earthquake: "Gempa Bumi",
+    tsunami: "Potensi Tsunami",
     ground_movement: "Gerakan Tanah",
   };
   return labels[category];

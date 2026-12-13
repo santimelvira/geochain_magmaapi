@@ -5,8 +5,12 @@ import {
   MAGMA_OFFICIAL_URL,
   VOLCANO_LEVEL_MAP,
 } from "../constants/attribution";
-import { readCache, writeCache } from "../lib/cache/fileCache";
-import { parseRecommendedRadiusKm } from "../lib/geo/spatial";
+import { deleteCacheAsync, readCacheAsync, writeCacheAsync } from "../lib/cache/fileCache";
+import {
+  detectOfficialTsunamiPotential,
+  parseLandslideVulnerabilityLevel,
+  parseRecommendedRadiusKm,
+} from "../lib/geo/spatial";
 import type {
   DataAttribution,
   HazardFeedPayload,
@@ -26,11 +30,36 @@ interface StoredMagmaToken {
 }
 
 const TOKEN_CACHE_KEY = "magma_bearer_token";
-const FEED_CACHE_KEY = "magma_hazard_feed_v2";
+const FEED_CACHE_KEY = "magma_hazard_feed_v3";
+const MAGMA_REQUEST_TIMEOUT_MS = 10_000;
 
-// Mutex untuk mencegah login ganda paralel (batas resmi: 1 login sukses / jam)
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = MAGMA_REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(`Permintaan ke API MAGMA melebihi batas waktu (${Math.round(timeoutMs / 1000)} detik).`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Mutex untuk mencegah login & refresh feed ganda paralel (menjaga batas rate-limit MAGMA)
 const globalForMagma = globalThis as unknown as {
   __magmaLoginPromise?: Promise<string>;
+  __magmaFeedPromise?: Promise<{ data: HazardFeedPayload; attribution: DataAttribution }>;
+  __magmaPartialStaleFetchedAt?: string;
 };
 
 function stripHtml(input: unknown): string {
@@ -68,7 +97,7 @@ function toNumber(v: number | string | null | undefined): number | null {
  * Hanya memanggil POST /api/login/stakeholder jika belum ada token valid.
  */
 async function getMagmaBearerToken(): Promise<string> {
-  const cached = readCache<StoredMagmaToken>(TOKEN_CACHE_KEY);
+  const cached = await readCacheAsync<StoredMagmaToken>(TOKEN_CACHE_KEY);
   if (cached.record && !cached.isExpired && cached.record.value.token) {
     return cached.record.value.token;
   }
@@ -87,7 +116,7 @@ async function getMagmaBearerToken(): Promise<string> {
     loginUrl.searchParams.set("app_id", env.magmaAppId);
     loginUrl.searchParams.set("secret_key", env.magmaSecretKey);
 
-    const res = await fetch(loginUrl.toString(), {
+    const res = await fetchWithTimeout(loginUrl.toString(), {
       method: "POST",
       headers: { Accept: "application/json" },
       cache: "no-store",
@@ -114,16 +143,30 @@ async function getMagmaBearerToken(): Promise<string> {
       throw new Error("Respons login API MAGMA tidak menyertakan bearer token.");
     }
 
+function parseMagmaExpiryMs(expiredAt: string): number | null {
+  const trimmed = expiredAt.trim();
+  if (!trimmed) return null;
+  const candidate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? `${trimmed}T23:59:59Z`
+    : trimmed.includes(" ") && !trimmed.includes("T")
+      ? trimmed.replace(" ", "T")
+      : trimmed;
+  const ms = new Date(candidate).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
     // Simpan token hingga 12 jam (atau lebih pendek jika expired_at lebih dekat)
     let ttlSeconds = 12 * 3600;
     if (body.expired_at) {
-      const expMs = new Date(`${body.expired_at}T23:59:59Z`).getTime() - Date.now();
-      if (expMs > 60_000) {
-        ttlSeconds = Math.min(ttlSeconds, Math.floor(expMs / 1000));
+      const expEpoch = parseMagmaExpiryMs(body.expired_at);
+      if (expEpoch !== null) {
+        const expMs = expEpoch - Date.now();
+        if (expMs > 60_000) {
+          ttlSeconds = Math.min(ttlSeconds, Math.floor(expMs / 1000));
+        }
       }
     }
 
-    writeCache<StoredMagmaToken>(
+    await writeCacheAsync<StoredMagmaToken>(
       TOKEN_CACHE_KEY,
       {
         token: body.token,
@@ -144,10 +187,10 @@ async function getMagmaBearerToken(): Promise<string> {
   }
 }
 
-async function fetchMagmaAuthJson<T>(endpointPath: string): Promise<T> {
+async function fetchMagmaAuthJson<T>(endpointPath: string, allowTokenRetry = true): Promise<T> {
   const env = getServerEnv();
   const token = await getMagmaBearerToken();
-  const res = await fetch(`${env.magmaBaseUrl}${endpointPath}`, {
+  const res = await fetchWithTimeout(`${env.magmaBaseUrl}${endpointPath}`, {
     method: "GET",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -155,6 +198,12 @@ async function fetchMagmaAuthJson<T>(endpointPath: string): Promise<T> {
     },
     cache: "no-store",
   });
+
+  if (res.status === 401 && allowTokenRetry) {
+    console.warn(`[geochain-backend] Token MAGMA ditolak (401) pada ${endpointPath}; menyegarkan token...`);
+    await deleteCacheAsync(TOKEN_CACHE_KEY);
+    return fetchMagmaAuthJson<T>(endpointPath, false);
+  }
 
   if (!res.ok) {
     throw new Error(`Permintaan ke ${endpointPath} gagal (HTTP ${res.status}).`);
@@ -223,13 +272,15 @@ function normalizeEarthquakes(rows: MagmaEarthquakeRaw[]): NormalizedHazardEvent
     if (lat === null || lng === null) continue;
     const mag = toNumber(eq.magnitude);
     const depth = toNumber(eq.kedalaman);
+    const hasTsunami = detectOfficialTsunamiPotential(eq.berpotensi_tsunami);
+    const magLabel = mag !== null ? `Magnitudo M ${mag}` : "Kajian Gempa Bumi";
     out.push({
       id: `eq-${eq.id}`,
-      category: "earthquake",
-      title: eq.judul || "Kajian Gempa Bumi",
+      category: hasTsunami ? "tsunami" : "earthquake",
+      title: eq.judul || "Kajian Gempa Bumi & Tsunami",
       region: eq.kota_terdekat || eq.lokasi || "Indonesia",
       coordinate: { lat, lng },
-      officialStatus: mag !== null ? `Magnitudo M ${mag}` : "Kajian Gempa Bumi",
+      officialStatus: hasTsunami ? `${magLabel} · Berpotensi Tsunami` : magLabel,
       officialLevel: null,
       publishedAt: eq.local_datetime || eq.date || null,
       summary: stripHtml(eq.deskripsi).slice(0, 360),
@@ -238,10 +289,13 @@ function normalizeEarthquakes(rows: MagmaEarthquakeRaw[]): NormalizedHazardEvent
       metadata: {
         magnitude: mag,
         depthKm: depth,
+        hasTsunamiPotential: hasTsunami,
         tsunamiPotential:
           eq.berpotensi_tsunami === null || eq.berpotensi_tsunami === undefined
             ? null
-            : String(eq.berpotensi_tsunami),
+            : hasTsunami
+              ? "Berpotensi Tsunami"
+              : "Tidak Berpotensi Tsunami",
       },
     });
   }
@@ -255,20 +309,31 @@ function normalizeGroundMovements(rows: MagmaGroundMovementRaw[]): NormalizedHaz
     const lng = toNumber(gm.longitude);
     if (lat === null || lng === null) continue;
     const regionParts = [gm.kecamatan, gm.kabupaten_kota, gm.provinsi].filter(Boolean);
+    const vulnText = stripHtml(gm.kerentanan);
+    const landslideLevel = parseLandslideVulnerabilityLevel(vulnText);
+    const levelSuffix =
+      landslideLevel === "tinggi"
+        ? " (Kerentanan Tinggi)"
+        : landslideLevel === "menengah"
+          ? " (Kerentanan Menengah)"
+          : landslideLevel === "rendah"
+            ? " (Kerentanan Rendah)"
+            : "";
     out.push({
       id: `gm-${gm.id}`,
       category: "ground_movement",
-      title: gm.judul || "Tanggapan Gerakan Tanah",
+      title: gm.judul || "Tanggapan Gerakan Tanah / Longsor",
       region: regionParts.join(", ") || "Indonesia",
       coordinate: { lat, lng },
-      officialStatus: "Tanggapan Gerakan Tanah",
+      officialStatus: `Gerakan Tanah / Longsor${levelSuffix}`,
       officialLevel: null,
       publishedAt: gm.iso_datetime || gm.local_datetime || gm.updated_at || null,
       summary: stripHtml(gm.deskripsi).slice(0, 360),
       officialRecommendation: stripHtml(gm.rekomendasi) || null,
       sourceUrl: gm.url || `${MAGMA_OFFICIAL_URL}/v1/gerakan-tanah`,
       metadata: {
-        vulnerability: stripHtml(gm.kerentanan).slice(0, 220) || null,
+        vulnerability: vulnText.slice(0, 220) || null,
+        landslideLevel,
       },
     });
   }
@@ -303,45 +368,113 @@ export async function getMagmaHazardFeed(): Promise<{
   attribution: DataAttribution;
 }> {
   const env = getServerEnv();
-  const cached = readCache<HazardFeedPayload>(FEED_CACHE_KEY);
+  const cached = await readCacheAsync<HazardFeedPayload>(FEED_CACHE_KEY);
 
   if (cached.record && !cached.isExpired) {
     const latestPub = cached.record.value.eruptions[0]?.publishedAt || cached.record.fetchedAt;
+    const isPartialStale =
+      Boolean(cached.record.value.failedFeeds?.length) &&
+      globalForMagma.__magmaPartialStaleFetchedAt === cached.record.fetchedAt;
     return {
       data: cached.record.value,
       attribution: buildAttribution(
         cached.record.fetchedAt,
         cached.record.expiresAt,
         true,
-        false,
+        isPartialStale,
         latestPub
       ),
     };
   }
 
-  try {
-    const [volcanoListRes, statusRes, venRes, eqRes, gmRes] = await Promise.all([
-      fetchMagmaAuthJson<MagmaVolcanoRaw[]>("/api/v2/volcano/list"),
+  if (globalForMagma.__magmaFeedPromise) {
+    return globalForMagma.__magmaFeedPromise;
+  }
+
+  const feedTask = (async () => {
+    try {
+      const results = await Promise.allSettled([
+        fetchMagmaAuthJson<MagmaVolcanoRaw[]>("/api/v2/volcano/list"),
       fetchMagmaAuthJson<{ latest?: MagmaVolcanoStatusGroup[] }>("/api/v2/volcano/list/status"),
       fetchMagmaAuthJson<{ data?: MagmaVenRaw[] }>("/api/v2/volcano/ven?page=1"),
       fetchMagmaAuthJson<{ data?: MagmaEarthquakeRaw[] }>("/api/v2/earthquake-tsunami?page=1"),
       fetchMagmaAuthJson<{ data?: MagmaGroundMovementRaw[] }>("/api/v2/ground-movement?page=1"),
     ]);
 
+    const [volcanoListRes, statusRes, venRes, eqRes, gmRes] = results;
+
+    if (results.every((r) => r.status === "rejected")) {
+      const firstError = results.find(
+        (r): r is PromiseRejectedResult => r.status === "rejected"
+      )?.reason;
+      throw firstError instanceof Error
+        ? firstError
+        : new Error("Seluruh feed API MAGMA gagal dimuat.");
+    }
+
+    const failedFeeds: string[] = [];
+    const staleFallback = cached.record?.value;
+
+    const volcanoes =
+      volcanoListRes.status === "fulfilled"
+        ? normalizeVolcanoes(Array.isArray(volcanoListRes.value) ? volcanoListRes.value : [])
+        : (failedFeeds.push("volcano/list"), staleFallback?.volcanoes ?? []);
+
+    const statusSummary =
+      statusRes.status === "fulfilled"
+        ? Array.isArray(statusRes.value?.latest)
+          ? statusRes.value.latest
+          : []
+        : (failedFeeds.push("volcano/list/status"), staleFallback?.statusSummary ?? []);
+
+    const eruptions =
+      venRes.status === "fulfilled"
+        ? normalizeEruptions(Array.isArray(venRes.value?.data) ? venRes.value.data : [])
+        : (failedFeeds.push("volcano/ven"), staleFallback?.eruptions ?? []);
+
+    const earthquakes =
+      eqRes.status === "fulfilled"
+        ? normalizeEarthquakes(Array.isArray(eqRes.value?.data) ? eqRes.value.data : [])
+        : (failedFeeds.push("earthquake-tsunami"), staleFallback?.earthquakes ?? []);
+
+    const groundMovements =
+      gmRes.status === "fulfilled"
+        ? normalizeGroundMovements(Array.isArray(gmRes.value?.data) ? gmRes.value.data : [])
+        : (failedFeeds.push("ground-movement"), staleFallback?.groundMovements ?? []);
+
+    if (failedFeeds.length > 0) {
+      console.warn(
+        `[geochain-backend] Sebagian feed MAGMA gagal dimuat (${failedFeeds.join(", ")}); feed lain tetap disajikan.`
+      );
+    }
+
     const payload: HazardFeedPayload = {
-      volcanoes: normalizeVolcanoes(Array.isArray(volcanoListRes) ? volcanoListRes : []),
-      eruptions: normalizeEruptions(Array.isArray(venRes?.data) ? venRes.data : []),
-      earthquakes: normalizeEarthquakes(Array.isArray(eqRes?.data) ? eqRes.data : []),
-      groundMovements: normalizeGroundMovements(Array.isArray(gmRes?.data) ? gmRes.data : []),
-      statusSummary: Array.isArray(statusRes?.latest) ? statusRes.latest : [],
+      volcanoes,
+      eruptions,
+      earthquakes,
+      groundMovements,
+      statusSummary,
+      ...(failedFeeds.length > 0 ? { failedFeeds } : {}),
     };
 
-    const saved = writeCache(FEED_CACHE_KEY, payload, env.magmaCacheTtlSeconds);
+    const usedStaleFallback = failedFeeds.length > 0 && Boolean(staleFallback);
+    const ttlSeconds =
+      failedFeeds.length > 0
+        ? Math.max(30, Math.min(env.magmaCacheTtlSeconds, 60))
+        : env.magmaCacheTtlSeconds;
+    const saved = await writeCacheAsync(FEED_CACHE_KEY, payload, ttlSeconds);
+    globalForMagma.__magmaPartialStaleFetchedAt = usedStaleFallback ? saved.fetchedAt : undefined;
     const latestPub = payload.eruptions[0]?.publishedAt || saved.fetchedAt;
 
     return {
       data: payload,
-      attribution: buildAttribution(saved.fetchedAt, saved.expiresAt, false, false, latestPub),
+      attribution: buildAttribution(
+        saved.fetchedAt,
+        saved.expiresAt,
+        false,
+        usedStaleFallback,
+        latestPub
+      ),
     };
   } catch (err) {
     // Jika upstream MAGMA sementara gagal tapi ada cache lama, tandai isStale=true (Bagian 8.4)
@@ -358,7 +491,15 @@ export async function getMagmaHazardFeed(): Promise<{
         ),
       };
     }
-    throw err;
+      throw err;
+    }
+  })();
+
+  globalForMagma.__magmaFeedPromise = feedTask;
+  try {
+    return await feedTask;
+  } finally {
+    globalForMagma.__magmaFeedPromise = undefined;
   }
 }
 
@@ -372,7 +513,7 @@ export async function lookupMagmaLocationAwareness(
 ): Promise<{ data: MagmaLocationAwareness; attribution: DataAttribution }> {
   const env = getServerEnv();
   const key = `magma_loc_${lat.toFixed(3)}_${lng.toFixed(3)}`;
-  const cached = readCache<MagmaLocationAwareness>(key);
+  const cached = await readCacheAsync<MagmaLocationAwareness>(key);
 
   if (cached.record && !cached.isExpired) {
     return {
@@ -391,24 +532,40 @@ export async function lookupMagmaLocationAwareness(
     lat
   )}&lng=${encodeURIComponent(lng)}`;
 
-  const res = await fetch(url, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-  });
+  try {
+    const res = await fetchWithTimeout(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
 
-  if (!res.ok) {
-    throw new Error(`Lookup lokasi KRB MAGMA gagal (HTTP ${res.status}).`);
+    if (!res.ok) {
+      throw new Error(`Lookup lokasi KRB MAGMA gagal (HTTP ${res.status}).`);
+    }
+
+    const body = (await res.json()) as { success?: boolean; data?: MagmaLocationAwareness };
+    if (!body.data) {
+      throw new Error("Respons lookup lokasi KRB MAGMA tidak valid.");
+    }
+
+    const saved = await writeCacheAsync(key, body.data, 1800); // cache 30 menit (poligon KRB relatif statis)
+    return {
+      data: body.data,
+      attribution: buildAttribution(saved.fetchedAt, saved.expiresAt, false, false, saved.fetchedAt),
+    };
+  } catch (err) {
+    if (cached.record) {
+      return {
+        data: cached.record.value,
+        attribution: buildAttribution(
+          cached.record.fetchedAt,
+          cached.record.expiresAt,
+          true,
+          true,
+          cached.record.fetchedAt
+        ),
+      };
+    }
+    throw err;
   }
-
-  const body = (await res.json()) as { success?: boolean; data?: MagmaLocationAwareness };
-  if (!body.data) {
-    throw new Error("Respons lookup lokasi KRB MAGMA tidak valid.");
-  }
-
-  const saved = writeCache(key, body.data, 1800); // cache 30 menit (poligon KRB relatif statis)
-  return {
-    data: body.data,
-    attribution: buildAttribution(saved.fetchedAt, saved.expiresAt, false, false, saved.fetchedAt),
-  };
 }

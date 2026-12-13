@@ -3,28 +3,17 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import {
-  Bell,
-  Building2,
-  Compass,
-  LayoutDashboard,
-  LogOut,
-  Map as MapIcon,
-  Menu,
-  Navigation,
-  Settings,
-  ShieldAlert,
-  UserRound,
-  X,
-} from "lucide-react";
+import { Bell, LogOut, Menu, Settings, UserRound, X } from "lucide-react";
 import type { SessionUser } from "@/types";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/map", label: "Disaster Map", icon: MapIcon },
-  { href: "/georoute", label: "GeoRoute", icon: Navigation },
-  { href: "/geotrust", label: "GeoTrust", icon: ShieldAlert },
-  { href: "/infrastructure", label: "Infrastructure", icon: Building2 },
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/dispatch", label: "Distribusi Dinas" },
+  { href: "/map", label: "Peta Bencana" },
+  { href: "/hazards", label: "Kejadian" },
+  { href: "/georoute", label: "GeoRoute" },
+  { href: "/geotrust", label: "GeoTrust" },
+  { href: "/infrastructure", label: "Infrastruktur" },
 ] as const;
 
 function isActiveRoute(pathname: string, href: string) {
@@ -54,6 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   async function handleLogout() {
     await fetch("/api/auth/login", { method: "DELETE" });
     setUser(null);
+    router.replace("/login");
     router.refresh();
   }
 
@@ -64,33 +54,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : "Profil petugas";
 
   return (
-    <div className="app-shell flex min-h-screen flex-col bg-[#F5F8FC] text-slate-900">
+    <div className="app-shell flex min-h-screen flex-col bg-[#F5F7FB] text-[#101D35]">
       <header className="sticky top-0 z-40 border-b border-blue-100 bg-white/95 shadow-sm shadow-blue-900/5 backdrop-blur">
         <div className="mx-auto flex min-h-16 w-full items-center gap-3 px-4 py-2 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={() => setMobileOpen((open) => !open)}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 xl:hidden"
-            aria-label={mobileOpen ? "Tutup navigasi" : "Buka navigasi"}
-            aria-expanded={mobileOpen}
-            aria-controls="authenticated-mobile-navigation"
-          >
-            {mobileOpen ? (
-              <X aria-hidden="true" className="h-5 w-5" />
-            ) : (
-              <Menu aria-hidden="true" className="h-5 w-5" />
-            )}
-          </button>
-
           <Link
             href="/dashboard"
-            className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 sm:gap-3"
+            className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563EB]"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#101D35] text-white">
-              <Compass aria-hidden="true" className="h-[18px] w-[18px]" />
-            </span>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect width="24" height="24" rx="6" fill="#101D35" />
+              <path
+                d="M6 16C8.6 12.6 10.8 11 13.8 11C15.4 11 16.5 11.7 17.8 12.6"
+                stroke="#FFFFFF"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <circle cx="15.8" cy="7.5" r="1.8" fill="#60A5FA" />
+            </svg>
             <span className="leading-tight">
-              <span className="block text-sm font-extrabold tracking-[0.12em] text-[#101D35]">
+              <span className="block text-sm font-extrabold tracking-[0.1em] text-[#101D35]">
                 GEOCHAIN
               </span>
               <span className="hidden text-[9px] font-medium tracking-wide text-slate-500 sm:block">
@@ -110,16 +92,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   key={href}
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+                  className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                     active
-                      ? "bg-blue-50 text-blue-700"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-[#101D35]"
+                      ? "bg-[#EEF4FC] text-[#2563EB]"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-[#101D35]"
                   }`}
                 >
                   {label}
                 </Link>
               );
             })}
+            {user?.role === "verifier" && (
+              <Link
+                href="/verification"
+                aria-current={isActiveRoute(pathname, "/verification") ? "page" : undefined}
+                className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
+                  isActiveRoute(pathname, "/verification")
+                    ? "bg-[#EEF4FC] text-[#2563EB]"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-[#101D35]"
+                }`}
+              >
+                Verifikasi
+              </Link>
+            )}
           </nav>
 
           <div className="ml-auto hidden shrink-0 items-center gap-2 xl:flex">
@@ -127,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/geotrust"
               aria-label="Buka laporan GeoTrust"
               title="Laporan GeoTrust"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-[#101D35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-[#101D35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
             >
               <Bell aria-hidden="true" className="h-[18px] w-[18px]" />
             </Link>
@@ -136,9 +131,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               aria-label="Pengaturan"
               title="Pengaturan"
               aria-current={isActiveRoute(pathname, "/settings") ? "page" : undefined}
-              className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                 isActiveRoute(pathname, "/settings")
-                  ? "bg-blue-50 text-blue-700"
+                  ? "bg-[#EEF4FC] text-[#2563EB]"
                   : "text-slate-600 hover:bg-slate-100 hover:text-[#101D35]"
               }`}
             >
@@ -157,7 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               {user && (
                 <span className="min-w-0 leading-tight">
-                  <span className="block truncate text-xs font-semibold text-slate-800">
+                  <span className="block truncate text-xs font-semibold text-[#101D35]">
                     {user.name}
                   </span>
                   <span className="block truncate text-[10px] text-slate-500">
@@ -170,94 +165,97 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-[#101D35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-[#101D35] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
             >
               <LogOut aria-hidden="true" className="h-4 w-4" />
               Keluar
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen((open) => !open)}
+            aria-label={mobileOpen ? "Tutup navigasi" : "Buka navigasi"}
+            aria-expanded={mobileOpen}
+            aria-controls="authenticated-mobile-navigation"
+            className="ml-auto inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-[#101D35] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] xl:hidden"
+          >
+            {mobileOpen ? (
+              <X aria-hidden="true" className="h-4 w-4" />
+            ) : (
+              <Menu aria-hidden="true" className="h-4 w-4" />
+            )}
+            <span>{mobileOpen ? "Tutup" : "Menu"}</span>
+          </button>
         </div>
 
         <nav
           id="authenticated-mobile-navigation"
-          aria-label="Navigasi utama"
+          aria-label="Navigasi seluler"
           className={`${mobileOpen ? "block" : "hidden"} border-t border-slate-200 bg-white px-4 py-3 shadow-lg sm:px-6 xl:hidden`}
         >
-            <ul className="grid gap-1 sm:grid-cols-2">
-              {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-                const active = isActiveRoute(pathname, href);
-                return (
-                  <li key={href}>
-                    <Link
-                      href={href}
-                      onClick={() => setMobileOpen(false)}
-                      aria-current={active ? "page" : undefined}
-                      className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                        active
-                          ? "bg-blue-50 text-blue-700"
-                          : "text-slate-700 hover:bg-slate-50 hover:text-[#101D35]"
-                      }`}
-                    >
-                      <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
-                      {label}
-                    </Link>
-                  </li>
-                );
-              })}
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {NAV_ITEMS.map(({ href, label }) => {
+              const active = isActiveRoute(pathname, href);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                      active
+                        ? "bg-[#EEF4FC] text-[#2563EB]"
+                        : "text-slate-700 hover:bg-slate-100 hover:text-[#101D35]"
+                    }`}
+                  >
+                    {label}
+                  </Link>
+                </li>
+              );
+            })}
+            {user?.role === "verifier" && (
               <li>
                 <Link
-                  href="/settings"
+                  href="/verification"
                   onClick={() => setMobileOpen(false)}
-                  aria-current={isActiveRoute(pathname, "/settings") ? "page" : undefined}
-                  className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                    isActiveRoute(pathname, "/settings")
-                      ? "bg-blue-50 text-blue-700"
-                      : "text-slate-700 hover:bg-slate-50 hover:text-[#101D35]"
+                  aria-current={isActiveRoute(pathname, "/verification") ? "page" : undefined}
+                  className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                    isActiveRoute(pathname, "/verification")
+                      ? "bg-[#EEF4FC] text-[#2563EB]"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-[#101D35]"
                   }`}
                 >
-                  <Settings aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
-                  Pengaturan
+                  Verifikasi
                 </Link>
               </li>
-            </ul>
-
-            <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#101D35] text-xs font-bold text-white">
-                  {user?.name.trim().charAt(0).toUpperCase() || (
-                    <UserRound aria-hidden="true" className="h-4 w-4" />
-                  )}
-                </span>
-                <span className="min-w-0 leading-tight">
-                  <span className="block truncate text-sm font-semibold text-slate-800">
-                    {user?.name ?? "Petugas GEOCHAIN"}
-                  </span>
-                  {user && (
-                    <span className="block truncate text-xs text-slate-500">
-                      {user.role === "verifier" ? "Verifikator Pusdalops" : "Petugas Lapangan"}
-                    </span>
-                  )}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Link
-                  href="/geotrust"
-                  onClick={() => setMobileOpen(false)}
-                  aria-label="Buka laporan GeoTrust"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                >
-                  <Bell aria-hidden="true" className="h-[18px] w-[18px]" />
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                >
-                  <LogOut aria-hidden="true" className="h-4 w-4" />
-                  Keluar
-                </button>
-              </div>
-            </div>
+            )}
+            <li>
+              <Link
+                href="/settings"
+                onClick={() => setMobileOpen(false)}
+                aria-current={isActiveRoute(pathname, "/settings") ? "page" : undefined}
+                className={`flex min-h-10 items-center rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  isActiveRoute(pathname, "/settings")
+                    ? "bg-[#EEF4FC] text-[#2563EB]"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-[#101D35]"
+                }`}
+              >
+                Pengaturan
+              </Link>
+            </li>
+          </ul>
+          <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3 text-xs">
+            <span className="truncate font-semibold text-[#101D35]">{profileLabel}</span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
+              Keluar
+            </button>
+          </div>
         </nav>
       </header>
 
@@ -265,10 +263,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="w-full">{children}</div>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-3.5 text-center text-[11px] leading-5 text-slate-500">
+      <footer className="border-t border-slate-200 bg-white py-2.5 text-center text-[11px] text-slate-500">
         <div className="px-4">
-          <strong>GEOCHAIN</strong> · Data kebencanaan: <strong>MAGMA Indonesia, PVMBG</strong> ·
-          Peta dasar &copy; OpenStreetMap contributors · Bukan kanal peringatan resmi PVMBG.
+          <strong className="text-[#101D35]">GEOCHAIN</strong> · Data kebencanaan:{" "}
+          <strong className="text-[#101D35]">MAGMA Indonesia, PVMBG</strong> · Basemap &copy;
+          OpenStreetMap contributors · Bukan kanal peringatan resmi PVMBG.
         </div>
       </footer>
     </div>
